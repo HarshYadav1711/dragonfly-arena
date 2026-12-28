@@ -23,7 +23,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-The LLM controller will also need [Ollama](https://ollama.com) with a locally downloaded model. The model is not chosen yet. No paid API is used.
+The LLM controller (`llm.py`) needs [Ollama](https://ollama.com) with `llama3.2:3b` downloaded. No paid API is used.
 
 ## Run
 
@@ -38,5 +38,7 @@ python run.py
 ```powershell
 python render.py
 ```
+
+`python llm.py` plays one episode with the LLM (`--realtime` keeps the world moving while it answers) and logs every call to `runs/llm_log.jsonl`.
 
 `run.py` plays 20 headless episodes per scenario on development seeds. In the viewer: space pauses, R resets, 1-5 choose the scenario.
