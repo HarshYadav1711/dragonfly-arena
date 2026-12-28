@@ -42,3 +42,7 @@ python render.py
 `python llm.py` plays one episode with the LLM (`--realtime` keeps the world moving while it answers) and logs every call to `runs/llm_log.jsonl`.
 
 `run.py` plays 20 headless episodes per scenario on development seeds. In the viewer: space pauses, R resets, 1-5 choose the scenario.
+
+## Evaluate
+
+`python evaluate.py --seeds 5 --llm-seeds 1` checks the pipeline on development seeds. `python evaluate.py --test` is the one test-seed run of SPEC.md; it needs a clean git tree. `python evaluate.py --resume results/<timestamp>` finishes an interrupted run. Each run writes `config.json`, `episodes.csv`, `REPORT.md` and `DETAILS.md` to `results/<timestamp>/`.

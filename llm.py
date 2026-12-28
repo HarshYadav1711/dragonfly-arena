@@ -78,7 +78,9 @@ class OllamaProvider:
         self._chat([], 300)
 
     def complete(self, messages):
-        return self._chat(messages, self.timeout)["message"]["content"]
+        response = self._chat(messages, self.timeout)
+        self.usage = (response.get("prompt_eval_count", 0), response.get("eval_count", 0))
+        return response["message"]["content"]
 
 
 def parse(reply):
@@ -142,7 +144,7 @@ class LLMAgent:
         key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
 
         cached = self.use_cache and key in self.cache
-        status, latency = "ok", 0.0
+        status, latency, tokens = "ok", 0.0, (0, 0)
         if cached:
             reply = self.cache[key]
             self.cache_hits += 1
@@ -153,6 +155,7 @@ class LLMAgent:
             start = time.perf_counter()
             try:
                 reply = self.provider.complete(messages)
+                tokens = getattr(self.provider, "usage", tokens)
             except TimeoutError:
                 reply = None
             latency = time.perf_counter() - start
@@ -170,7 +173,8 @@ class LLMAgent:
             self.cache[key] = reply
 
         record = {"key": key, "t": self.step * DT, "request": request, "reply": reply, "status": status,
-                  "cached": cached, "latency_s": round(latency, 3), "turn": self.turn}
+                  "cached": cached, "latency_s": round(latency, 3), "turn": self.turn,
+                  "tokens": tokens}
         self.records.append(record)
         self.log_path.parent.mkdir(exist_ok=True)
         with self.log_path.open("a", encoding="utf-8") as log:

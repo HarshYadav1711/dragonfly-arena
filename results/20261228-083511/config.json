@@ -1,0 +1,117 @@
+{
+ "seeds": "dev",
+ "seed_range": [
+  0,
+  200
+ ],
+ "llm_seed_range": [
+  0,
+  5
+ ],
+ "commit": "8d9b0d8130c3350d1ad9248d4ddb405d9c3b1a32",
+ "dirty": true,
+ "created": "2026-12-28T08:35:11",
+ "python": "3.13.3",
+ "numpy": "2.2.6",
+ "machine": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+ "workers": 4,
+ "parameters": {
+  "kalman, pn, chase": {
+   "chase": {
+    "gate": 19.9432,
+    "grow": 0.7011,
+    "max_coast": 49,
+    "gain": 3.2328
+   },
+   "pn": {
+    "q": 89.298,
+    "r": 1.1706,
+    "gate": 14.1516,
+    "confirm": 5,
+    "max_coast": 5,
+    "speed_snap": 0.2341,
+    "visit": 0.7028,
+    "flee_radius": 16.9,
+    "flee_weight": 32.8827,
+    "stick": 16.9601,
+    "n": 6.8102,
+    "gain": 9.8991
+   },
+   "kalman": {
+    "q": 113.8865,
+    "r": 0.6597,
+    "gate": 18.2019,
+    "confirm": 6,
+    "max_coast": 26,
+    "speed_snap": 0.5787,
+    "visit": 0.6748,
+    "flee_radius": 22.0114,
+    "flee_weight": 47.7739,
+    "stick": 15.1798,
+    "lead": 0.7724,
+    "gain": 5.3066
+   }
+  },
+  "dragonfly": {
+   "boost": 0.4234,
+   "suppression": 0.4192,
+   "sigma": 1.6891,
+   "offset": 2.5984,
+   "coast_steps": 6,
+   "range": 38.2881,
+   "match_radius": 3.5048,
+   "decay": 0.6381,
+   "priming": 1.7406,
+   "resist": 0.5686,
+   "window": 4,
+   "max_miss": 18,
+   "lag": 4,
+   "unit_decay": 0.5209,
+   "gain": 4.1527,
+   "lead": 0.4768,
+   "gaze_alpha": 0.6372
+  }
+ },
+ "llm": {
+  "provider": "ollama",
+  "model": "llama3.2:3b",
+  "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+  "options": {
+   "temperature": 0,
+   "seed": 0,
+   "num_predict": 16
+  },
+  "system_prompt": "You steer a hunter in a 2D game. Catch the one true prey: get within 2 units of it before 20 s are over.\nThe arena is 100 x 100 units, origin bottom-left, y up, with solid walls.\nHeading is in radians, 0 along +x, counterclockwise positive.\nYour speed is 15 units/s and your maximum turn rate is 4 rad/s. The prey's speed is 10.5 units/s and its maximum turn rate is 3 rad/s. The prey turns away from you when you are close.\nYou see dots with position noise of about 1 unit, in random order, without labels. Some dots may not be the prey, and the prey may be missing.\nReply with one number from -1 to 1 and nothing else: the fraction of your maximum turn rate to hold until your next reply. Positive turns counterclockwise (left), negative clockwise (right), 0 goes straight.",
+  "period_steps": 10
+ },
+ "definitions": {
+  "capture rate": "captured episodes / episodes",
+  "median capture time": "seconds, over captured episodes only",
+  "wrong-target locks": "times per episode the hunter entered a decoy's capture radius (scenario 5; false dots are redrawn every step, so there is nothing to lock on to in 4)",
+  "recovery after occlusion": "occlusion = prey hidden for at least 0.5 s; recovered = captured within 5 s of the prey reappearing (scenario 3)",
+  "compute time per action": "wall-clock of act(), averaged over all steps; LLM holds its turn between calls"
+ },
+ "sha256": {
+  "arena.py": "8e77625e1d3f8aaf8aafae675d12d6519665277eb1ddc139739ef3170dc7c685",
+  "baselines.json": "1a4a1ba8bbe0ada5092450c032c13d0bbdfa4ef282e26883936cfebab9d2fa6d",
+  "baselines.py": "427bc5960549f12053c61654f1119b9d56118610f35c37c0c8c5f77e21d8fc25",
+  "controllers.py": "58b641662ddf4830150fe9f02c78edd284bec21e11b7d14b9220bafcaf112b19",
+  "dragonfly/__init__.py": "1c325e71cdbc9384d87fd3c6bf79da933379d030374c0d9a4ea2deac4a582fd1",
+  "dragonfly/direction.py": "3c4d1cf73531ab4578b18c131d10de3ce03b82dc603d650d1cee164b811a0410",
+  "dragonfly/gain.py": "88df7084894f7eb04ba52566b032148db10d6ac6fd642c089979f1361be8d1d8",
+  "dragonfly/params.json": "817634dc5912ddea00d508925bb30ce56991a52547d1e77a951b06d85c61b1bf",
+  "dragonfly/select.py": "e104f19772f3cd88ed0420f8e376042325be7ff5ef882b982f9089487c6999af",
+  "dragonfly/steer.py": "a9ca8e7666a17253ef92418c8b5a0e5174dd659a717feded673deb6fd4706373",
+  "evaluate.py": "963bcf1a58fb445b334ea5bda6c4377be5ddde74ce9a3fbccbb55a3ace70b819",
+  "llm.py": "610ab32a216561565831b9e44c7e550638f58997f2cf8a8b39dbd200aa084a25",
+  "render.py": "09e10ea9a1fc88f4d3ff70c09afedd7a24815332240a32931560df76ff9e5bb5",
+  "run.py": "8ad703d865a85f6c59d2c46ed1e524256a6a7b2ede0afd6da551403d0162a9f5",
+  "test_arena.py": "86865d7fdb1a805023772cb4fcfa242065f0094d6c2d2889b4f5207bc04afca9",
+  "test_baselines.py": "206cfcdcc57fce61b85e56311bce6ef571ec25465b1408bb9ddc3f344edd54ef",
+  "test_dragonfly.py": "3e92aa0c5c745139364aa8e238b5659aff0b905f03686efa1bf366b3a1f0dcbc",
+  "test_evaluate.py": "4841b46d2c4baddd06dae62461487a0b0e244290655d96eeb7dc0e180c7ead3b",
+  "test_llm.py": "34ff947b0807e4b8d8abe653c3393ee37cdb1b0c64ec0040a3f7b763a1ca68a2",
+  "tune.py": "52faa18a52377210149f6381a1d08b0b400733acc0c592ea6e8ec8a79e87c9f9",
+  "tune_dragonfly.py": "451b08eae50a4e868abe59a1415bcb4c084bc663d5711445142d07d3b7187cc0"
+ }
+}

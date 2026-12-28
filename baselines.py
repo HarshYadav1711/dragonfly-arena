@@ -185,6 +185,18 @@ class ChaseAgent:
         return _clip(self.p["gain"] * _bearing_error(obs, self.last))
 
 
+class PursuitAgent:
+    """SPEC.md pure pursuit: turn toward the nearest dot, hold 0 without one. No parameters."""
+
+    def reset(self, seed):
+        pass
+
+    def act(self, obs):
+        dot = min(obs.dots, key=lambda d: math.dist(d, (obs.x, obs.y)), default=None)
+        # Full turn until the bearing is within one step's reach, so it never overshoots.
+        return 0.0 if dot is None else _clip(_bearing_error(obs, dot) / (HUNTER_TURN * DT))
+
+
 class _TrackingAgent:
     def __init__(self, params=None):
         self.p = _params(self.name, {**TRACKER_DEFAULTS, **self.DEFAULTS}, params)
