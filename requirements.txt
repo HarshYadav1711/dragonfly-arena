@@ -1,0 +1,4 @@
+numpy
+pygame-ce  # maintained pygame fork, imported as "pygame"
+pytest
+# Browser view and Ollama calls use the standard library (http.server, urllib).
