@@ -2,7 +2,7 @@
 
 A 2D hunting game that compares a dragonfly-inspired controller with a local LLM and classical controllers. Each controller sees its own position and heading plus noisy, unlabeled dots, and can only turn.
 
-**Status:** the arena, a random controller, a pygame viewer and three classical baselines (`baselines.py`: simple chase, proportional navigation, Kalman intercept) exist. The baselines have development-seed results only (`python tune.py --report`). `python tune.py` repeats the parameter search and overwrites `baselines.json`.
+**Status:** the arena, a random controller, a pygame viewer and three classical baselines (`baselines.py`: simple chase, proportional navigation, Kalman intercept) and the dragonfly-inspired controller (`dragonfly/`, see [MODEL.md](MODEL.md)) exist. All have development-seed results only (`python tune.py --report`, and `python tune_dragonfly.py --report` for the ablations). `python tune.py` and `python tune_dragonfly.py` repeat the parameter searches and overwrite `baselines.json` and `dragonfly/params.json`.
 
 - [SPEC.md](SPEC.md): world, scenarios, evaluation and success criteria
 - [CLAUDE.md](CLAUDE.md): working rules
