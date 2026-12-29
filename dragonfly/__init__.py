@@ -21,6 +21,7 @@ PARTS = ("gain", "wta", "units", "gaze")
 DEFAULTS = dict(
     boost=0.5, suppression=0.5, sigma=5.0, offset=1.0, coast_steps=6,  # gain map
     range=30.0, match_radius=4.0, decay=0.9, priming=0.5, resist=0.3, window=8, max_miss=20,  # selection
+    prime_sd=1.5,  # selection: how close to the path a dot must be to be primed, units
     lag=6, unit_decay=0.8,  # direction units
     gain=4.0, lead=0.7, gaze_alpha=0.6,  # steering
     dt=DT,  # time between observations; not tuned

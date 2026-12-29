@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+import baselines
+import dragonfly
 import gate
 from arena import DT, SCENARIOS, V2, Arena
 from baselines import CONFIG_2HZ, ChaseAgent, KalmanAgent, PNAgent, PursuitAgent
@@ -434,8 +436,8 @@ def make_config(seeds, llm_seeds, workers, provider):
         "machine": platform.processor(),
         "workers": workers,
         "parameters": {
-            "kalman, pn, chase": json.loads((ROOT / "baselines.json").read_text())["params"],
-            "dragonfly": json.loads((ROOT / "dragonfly" / "params.json").read_text())["params"],
+            "kalman, pn, chase": json.loads(baselines.CONFIG.read_text())["params"],
+            "dragonfly": json.loads(dragonfly.CONFIG.read_text())["params"],
         } | ({
             "kalman, pn, chase at 2 Hz": json.loads(CONFIG_2HZ.read_text())["params"],
             "dragonfly at 2 Hz": json.loads(DRAGONFLY_2HZ.read_text())["params"],

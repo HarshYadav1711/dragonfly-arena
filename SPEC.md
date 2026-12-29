@@ -93,6 +93,26 @@ A fixed ladder of 11 levels, k = 0 to 10: noise standard deviation 1.0 + 0.5k un
 
 Every tuned controller (dragonfly-inspired, Kalman, proportional navigation, simple chase) is retuned on version 2 development seeds with the same budget: 300 random trials screened on seeds 0-49, the best 20 re-run on seeds 0-199. Budgets are reported. Pure pursuit has no parameters.
 
+**Search ranges widened for version 2 (2026-12-29).** Made before any version 2 retuning results existed. The only version 2 capture rates seen until then were the calibration's (Kalman). The version 1 ranges were set for noise SD 1.0 and no dropouts, so every range of every tuned controller was checked against the hardest version 2 levels (noise SD 4.5, dropout 0.49), with one standard per kind of parameter:
+
+- **Noise estimate:** must include the largest noise SD.
+- **Distance for linking a dot to the last position:** must reach the 99th percentile of the distance between two noisy dots of the same prey (19.3 units), plus the prey's movement between observations (0.5 units at 20 Hz, 5.25 at 2 Hz).
+- **Time for bridging a missing prey:** must reach 80 steps. A dropout that has started lasts more than 7 blocks (70 steps) with probability 0.49^7 = 0.7%. Occlusion is not counted.
+
+| Parameter | Controller | 20 Hz | 2 Hz (calls) | Reason |
+|---|---|---|---|---|
+| `r` | Kalman, proportional navigation | 0.5-2.0 to 0.5-6 | same | noise estimate |
+| `gate` | simple chase | 1-20, unchanged | 1-20 to 1-25 | linking distance |
+| `match_radius` | dragonfly-inspired | 2-8 to 2-20 | 2-20 to 2-25 | linking distance |
+| `max_coast` | simple chase | 1-60 to 1-80 | 1-6 to 1-8 | bridging time |
+| `coast_steps` | dragonfly-inspired | 4-8 to 4-80 | 0-2 to 0-8 | bridging time; one dropout block is 10 steps, longer than the old limit |
+
+All other ranges are unchanged. The tracker's `gate` is measured in units of its own uncertainty, so it follows `r`. `max_coast` (Kalman, proportional navigation) and `max_miss` (dragonfly-inspired) already reach 80 steps, and `sigma` (up to 15) already covers the noise. `window` and `lag` were not widened: the prey changes direction every 0.5-3 s, so it is not clear that longer memory is needed. The other ranges are not set by noise or dropout.
+
+The dragonfly-inspired search also gained `prime_sd` (selection's tolerance around the predicted path, fixed at 1.5 in version 1): 0.5-8 at 20 Hz, 0.5-20 at 2 Hz. It is inside the same 300 trials.
+
+**Limit:** the difficulty levels were calibrated with Kalman's `r` capped at 2.0. The levels are not changed, so the retuned Kalman may capture more than 80% in some scenarios.
+
 **2 Hz table.** A second table holds every controller to the LLM's rate: it observes and acts every 10 steps and holds the turn in between. Each tuned controller is retuned for this rate with the same budget. Ranges that count calls, per-call distances and proportional gains are rescaled; the rule and ranges are in `tune.py` and `tune_dragonfly.py`. This table is secondary: the success criterion uses the 20 Hz controllers.
 
 **Direction gate.** The LLM enters no comparison until it turns the right way on at least 32 of 40 fixed states (`gate.py`): one noiseless unlabeled dot, 30 to 150 degrees left (20 states) or right (20) of the heading. A zero, invalid or late reply is wrong. Prompts and models are tried on a separate set of 40 practice states. `evaluate.py` refuses to run the LLM without a recorded pass for the same model, options and prompt. If nothing passes, the LLM is left out and reported as failing the gate.

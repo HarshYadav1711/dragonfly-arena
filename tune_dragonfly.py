@@ -20,10 +20,10 @@ from tune import DEV_SEEDS, FINALISTS, PERIODS, SCREEN_SEEDS, SEARCH_SEED, TRIAL
 
 SPACE = {
     "boost": (0.0, 1.0, "float"), "suppression": (0.0, 0.5, "float"), "sigma": (1.5, 15, "log"),
-    "offset": (0.0, 4.0, "float"), "coast_steps": (4, 8, "int"),
-    "range": (5, 200, "log"), "match_radius": (2.0, 8.0, "float"), "decay": (0.5, 0.98, "float"),
+    "offset": (0.0, 4.0, "float"), "coast_steps": (4, 80, "int"),
+    "range": (5, 200, "log"), "match_radius": (2.0, 20.0, "float"), "decay": (0.5, 0.98, "float"),
     "priming": (0.0, 2.0, "float"), "resist": (0.0, 1.5, "float"), "window": (4, 16, "int"),
-    "max_miss": (5, 80, "int"),
+    "max_miss": (5, 80, "int"), "prime_sd": (0.5, 8.0, "log"),
     "lag": (1, 16, "int"), "unit_decay": (0.0, 0.95, "float"),
     "gain": (1, 20, "log"), "lead": (0.0, 1.2, "float"), "gaze_alpha": (0.1, 1.0, "float"),
 }
@@ -31,9 +31,10 @@ SPACE = {
 
 # At 2 Hz, by the same rule as tune.SPACES_2HZ. coast_steps, lag, window and max_miss count calls.
 SPACE_2HZ = {
-    "coast_steps": (0, 2, "int"), "match_radius": (2.0, 20.0, "float"), "offset": (0.0, 12.0, "float"),
+    "coast_steps": (0, 8, "int"), "match_radius": (2.0, 25.0, "float"), "offset": (0.0, 12.0, "float"),
     "decay": (0.05, 0.9, "float"), "window": (4, 8, "int"), "max_miss": (1, 8, "int"),
     "lag": (1, 4, "int"), "unit_decay": (0.0, 0.6, "float"), "gain": (0.1, 2, "log"),
+    "prime_sd": (0.5, 20.0, "log"),
 }
 
 

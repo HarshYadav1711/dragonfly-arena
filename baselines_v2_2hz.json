@@ -1,0 +1,519 @@
+{
+ "params": {
+  "chase": {
+   "gate": 22.5448,
+   "grow": 19.2133,
+   "max_coast": 2,
+   "gain": 0.6105
+  },
+  "pn": {
+   "q": 39.7421,
+   "r": 3.9177,
+   "gate": 5.831,
+   "confirm": 5,
+   "max_coast": 2,
+   "speed_snap": 0.7425,
+   "visit": 3.6758,
+   "flee_radius": 14.9106,
+   "flee_weight": 45.457,
+   "stick": 19.7251,
+   "n": 0.8215,
+   "gain": 1.8237
+  },
+  "kalman": {
+   "q": 55.7715,
+   "r": 2.6965,
+   "gate": 9.2344,
+   "confirm": 6,
+   "max_coast": 7,
+   "speed_snap": 0.349,
+   "visit": 0.7974,
+   "flee_radius": 12.8388,
+   "flee_weight": 35.2092,
+   "stick": 13.6882,
+   "lead": 0.3833,
+   "gain": 0.6644
+  }
+ },
+ "search": {
+  "method": "random search (trial 0 = defaults): screen all trials, re-run the finalists on all dev seeds",
+  "objective": "mean capture rate over the 5 scenarios, then lower mean median capture time",
+  "search_seed": 0,
+  "trials_per_controller": 300,
+  "screen_seeds": [
+   0,
+   49
+  ],
+  "finalists": 20,
+  "final_seeds": [
+   0,
+   199
+  ],
+  "episodes_per_controller": 95000,
+  "spaces": {
+   "chase": {
+    "gate": [
+     1,
+     25,
+     "float"
+    ],
+    "grow": [
+     0.0,
+     20.0,
+     "float"
+    ],
+    "max_coast": [
+     1,
+     8,
+     "int"
+    ],
+    "gain": [
+     0.1,
+     2,
+     "log"
+    ]
+   },
+   "pn": {
+    "q": [
+     1,
+     200,
+     "log"
+    ],
+    "r": [
+     0.5,
+     6.0,
+     "float"
+    ],
+    "gate": [
+     4,
+     25,
+     "float"
+    ],
+    "confirm": [
+     2,
+     6,
+     "int"
+    ],
+    "max_coast": [
+     1,
+     8,
+     "int"
+    ],
+    "speed_snap": [
+     0.0,
+     1.0,
+     "float"
+    ],
+    "visit": [
+     0.0,
+     8.0,
+     "float"
+    ],
+    "flee_radius": [
+     10,
+     25,
+     "float"
+    ],
+    "flee_weight": [
+     0,
+     60,
+     "float"
+    ],
+    "stick": [
+     0,
+     30,
+     "float"
+    ],
+    "n": [
+     0.0,
+     8.0,
+     "float"
+    ],
+    "gain": [
+     0.05,
+     2,
+     "log"
+    ]
+   },
+   "kalman": {
+    "q": [
+     1,
+     200,
+     "log"
+    ],
+    "r": [
+     0.5,
+     6.0,
+     "float"
+    ],
+    "gate": [
+     4,
+     25,
+     "float"
+    ],
+    "confirm": [
+     2,
+     6,
+     "int"
+    ],
+    "max_coast": [
+     1,
+     8,
+     "int"
+    ],
+    "speed_snap": [
+     0.0,
+     1.0,
+     "float"
+    ],
+    "visit": [
+     0.0,
+     8.0,
+     "float"
+    ],
+    "flee_radius": [
+     10,
+     25,
+     "float"
+    ],
+    "flee_weight": [
+     0,
+     60,
+     "float"
+    ],
+    "stick": [
+     0,
+     30,
+     "float"
+    ],
+    "lead": [
+     0.0,
+     1.2,
+     "float"
+    ],
+    "gain": [
+     0.1,
+     2,
+     "log"
+    ]
+   }
+  },
+  "results": {
+   "chase": {
+    "best_trial": 146,
+    "finalists": [
+     {
+      "trial": 173,
+      "screen_capture_rate": 0.408,
+      "dev_capture_rate": 0.364
+     },
+     {
+      "trial": 124,
+      "screen_capture_rate": 0.404,
+      "dev_capture_rate": 0.366
+     },
+     {
+      "trial": 146,
+      "screen_capture_rate": 0.4,
+      "dev_capture_rate": 0.386
+     },
+     {
+      "trial": 90,
+      "screen_capture_rate": 0.396,
+      "dev_capture_rate": 0.366
+     },
+     {
+      "trial": 195,
+      "screen_capture_rate": 0.384,
+      "dev_capture_rate": 0.365
+     },
+     {
+      "trial": 66,
+      "screen_capture_rate": 0.38,
+      "dev_capture_rate": 0.358
+     },
+     {
+      "trial": 101,
+      "screen_capture_rate": 0.38,
+      "dev_capture_rate": 0.368
+     },
+     {
+      "trial": 212,
+      "screen_capture_rate": 0.38,
+      "dev_capture_rate": 0.344
+     },
+     {
+      "trial": 199,
+      "screen_capture_rate": 0.38,
+      "dev_capture_rate": 0.383
+     },
+     {
+      "trial": 292,
+      "screen_capture_rate": 0.38,
+      "dev_capture_rate": 0.34
+     },
+     {
+      "trial": 194,
+      "screen_capture_rate": 0.376,
+      "dev_capture_rate": 0.344
+     },
+     {
+      "trial": 130,
+      "screen_capture_rate": 0.372,
+      "dev_capture_rate": 0.352
+     },
+     {
+      "trial": 222,
+      "screen_capture_rate": 0.368,
+      "dev_capture_rate": 0.322
+     },
+     {
+      "trial": 273,
+      "screen_capture_rate": 0.368,
+      "dev_capture_rate": 0.374
+     },
+     {
+      "trial": 248,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.37
+     },
+     {
+      "trial": 279,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.37
+     },
+     {
+      "trial": 267,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.38
+     },
+     {
+      "trial": 2,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.345
+     },
+     {
+      "trial": 197,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.349
+     },
+     {
+      "trial": 97,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.351
+     }
+    ]
+   },
+   "pn": {
+    "best_trial": 8,
+    "finalists": [
+     {
+      "trial": 29,
+      "screen_capture_rate": 0.384,
+      "dev_capture_rate": 0.366
+     },
+     {
+      "trial": 135,
+      "screen_capture_rate": 0.372,
+      "dev_capture_rate": 0.33
+     },
+     {
+      "trial": 155,
+      "screen_capture_rate": 0.372,
+      "dev_capture_rate": 0.344
+     },
+     {
+      "trial": 131,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.33
+     },
+     {
+      "trial": 266,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.316
+     },
+     {
+      "trial": 8,
+      "screen_capture_rate": 0.356,
+      "dev_capture_rate": 0.377
+     },
+     {
+      "trial": 133,
+      "screen_capture_rate": 0.344,
+      "dev_capture_rate": 0.328
+     },
+     {
+      "trial": 16,
+      "screen_capture_rate": 0.336,
+      "dev_capture_rate": 0.337
+     },
+     {
+      "trial": 81,
+      "screen_capture_rate": 0.336,
+      "dev_capture_rate": 0.301
+     },
+     {
+      "trial": 251,
+      "screen_capture_rate": 0.336,
+      "dev_capture_rate": 0.304
+     },
+     {
+      "trial": 194,
+      "screen_capture_rate": 0.324,
+      "dev_capture_rate": 0.269
+     },
+     {
+      "trial": 61,
+      "screen_capture_rate": 0.312,
+      "dev_capture_rate": 0.303
+     },
+     {
+      "trial": 286,
+      "screen_capture_rate": 0.312,
+      "dev_capture_rate": 0.32
+     },
+     {
+      "trial": 117,
+      "screen_capture_rate": 0.312,
+      "dev_capture_rate": 0.293
+     },
+     {
+      "trial": 247,
+      "screen_capture_rate": 0.304,
+      "dev_capture_rate": 0.306
+     },
+     {
+      "trial": 222,
+      "screen_capture_rate": 0.304,
+      "dev_capture_rate": 0.309
+     },
+     {
+      "trial": 121,
+      "screen_capture_rate": 0.3,
+      "dev_capture_rate": 0.306
+     },
+     {
+      "trial": 51,
+      "screen_capture_rate": 0.3,
+      "dev_capture_rate": 0.265
+     },
+     {
+      "trial": 223,
+      "screen_capture_rate": 0.3,
+      "dev_capture_rate": 0.263
+     },
+     {
+      "trial": 68,
+      "screen_capture_rate": 0.296,
+      "dev_capture_rate": 0.32
+     }
+    ]
+   },
+   "kalman": {
+    "best_trial": 190,
+    "finalists": [
+     {
+      "trial": 197,
+      "screen_capture_rate": 0.4,
+      "dev_capture_rate": 0.373
+     },
+     {
+      "trial": 190,
+      "screen_capture_rate": 0.396,
+      "dev_capture_rate": 0.383
+     },
+     {
+      "trial": 289,
+      "screen_capture_rate": 0.396,
+      "dev_capture_rate": 0.377
+     },
+     {
+      "trial": 172,
+      "screen_capture_rate": 0.388,
+      "dev_capture_rate": 0.378
+     },
+     {
+      "trial": 77,
+      "screen_capture_rate": 0.384,
+      "dev_capture_rate": 0.367
+     },
+     {
+      "trial": 275,
+      "screen_capture_rate": 0.384,
+      "dev_capture_rate": 0.349
+     },
+     {
+      "trial": 253,
+      "screen_capture_rate": 0.376,
+      "dev_capture_rate": 0.363
+     },
+     {
+      "trial": 178,
+      "screen_capture_rate": 0.376,
+      "dev_capture_rate": 0.359
+     },
+     {
+      "trial": 249,
+      "screen_capture_rate": 0.372,
+      "dev_capture_rate": 0.365
+     },
+     {
+      "trial": 229,
+      "screen_capture_rate": 0.368,
+      "dev_capture_rate": 0.337
+     },
+     {
+      "trial": 133,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.376
+     },
+     {
+      "trial": 208,
+      "screen_capture_rate": 0.364,
+      "dev_capture_rate": 0.366
+     },
+     {
+      "trial": 291,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.368
+     },
+     {
+      "trial": 238,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.361
+     },
+     {
+      "trial": 102,
+      "screen_capture_rate": 0.36,
+      "dev_capture_rate": 0.349
+     },
+     {
+      "trial": 179,
+      "screen_capture_rate": 0.356,
+      "dev_capture_rate": 0.344
+     },
+     {
+      "trial": 283,
+      "screen_capture_rate": 0.356,
+      "dev_capture_rate": 0.326
+     },
+     {
+      "trial": 14,
+      "screen_capture_rate": 0.356,
+      "dev_capture_rate": 0.358
+     },
+     {
+      "trial": 280,
+      "screen_capture_rate": 0.352,
+      "dev_capture_rate": 0.377
+     },
+     {
+      "trial": 267,
+      "screen_capture_rate": 0.348,
+      "dev_capture_rate": 0.324
+     }
+    ]
+   }
+  }
+ }
+}

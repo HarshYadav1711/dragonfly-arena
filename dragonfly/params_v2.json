@@ -1,0 +1,232 @@
+{
+ "params": {
+  "boost": 0.2423,
+  "suppression": 0.1891,
+  "sigma": 7.9694,
+  "offset": 0.6285,
+  "coast_steps": 27,
+  "range": 145.6414,
+  "match_radius": 17.0947,
+  "decay": 0.7604,
+  "priming": 1.8453,
+  "resist": 0.8887,
+  "window": 12,
+  "max_miss": 20,
+  "prime_sd": 6.7354,
+  "lag": 1,
+  "unit_decay": 0.2939,
+  "gain": 3.6474,
+  "lead": 0.1466,
+  "gaze_alpha": 0.824
+ },
+ "search": {
+  "method": "the baselines' procedure (tune.py): screen all trials, re-run the finalists on all dev seeds",
+  "search_seed": 0,
+  "trials": 300,
+  "screen_seeds": [
+   0,
+   49
+  ],
+  "finalists_count": 20,
+  "final_seeds": [
+   0,
+   199
+  ],
+  "episodes": 95000,
+  "space": {
+   "boost": [
+    0.0,
+    1.0,
+    "float"
+   ],
+   "suppression": [
+    0.0,
+    0.5,
+    "float"
+   ],
+   "sigma": [
+    1.5,
+    15,
+    "log"
+   ],
+   "offset": [
+    0.0,
+    4.0,
+    "float"
+   ],
+   "coast_steps": [
+    4,
+    80,
+    "int"
+   ],
+   "range": [
+    5,
+    200,
+    "log"
+   ],
+   "match_radius": [
+    2.0,
+    20.0,
+    "float"
+   ],
+   "decay": [
+    0.5,
+    0.98,
+    "float"
+   ],
+   "priming": [
+    0.0,
+    2.0,
+    "float"
+   ],
+   "resist": [
+    0.0,
+    1.5,
+    "float"
+   ],
+   "window": [
+    4,
+    16,
+    "int"
+   ],
+   "max_miss": [
+    5,
+    80,
+    "int"
+   ],
+   "prime_sd": [
+    0.5,
+    8.0,
+    "log"
+   ],
+   "lag": [
+    1,
+    16,
+    "int"
+   ],
+   "unit_decay": [
+    0.0,
+    0.95,
+    "float"
+   ],
+   "gain": [
+    1,
+    20,
+    "log"
+   ],
+   "lead": [
+    0.0,
+    1.2,
+    "float"
+   ],
+   "gaze_alpha": [
+    0.1,
+    1.0,
+    "float"
+   ]
+  },
+  "best_trial": 195,
+  "finalists": [
+   {
+    "trial": 201,
+    "screen_capture_rate": 0.788,
+    "dev_capture_rate": 0.777
+   },
+   {
+    "trial": 266,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.771
+   },
+   {
+    "trial": 62,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.749
+   },
+   {
+    "trial": 131,
+    "screen_capture_rate": 0.768,
+    "dev_capture_rate": 0.752
+   },
+   {
+    "trial": 273,
+    "screen_capture_rate": 0.768,
+    "dev_capture_rate": 0.739
+   },
+   {
+    "trial": 153,
+    "screen_capture_rate": 0.764,
+    "dev_capture_rate": 0.781
+   },
+   {
+    "trial": 82,
+    "screen_capture_rate": 0.76,
+    "dev_capture_rate": 0.74
+   },
+   {
+    "trial": 49,
+    "screen_capture_rate": 0.756,
+    "dev_capture_rate": 0.769
+   },
+   {
+    "trial": 27,
+    "screen_capture_rate": 0.756,
+    "dev_capture_rate": 0.775
+   },
+   {
+    "trial": 222,
+    "screen_capture_rate": 0.756,
+    "dev_capture_rate": 0.778
+   },
+   {
+    "trial": 12,
+    "screen_capture_rate": 0.756,
+    "dev_capture_rate": 0.727
+   },
+   {
+    "trial": 179,
+    "screen_capture_rate": 0.756,
+    "dev_capture_rate": 0.783
+   },
+   {
+    "trial": 195,
+    "screen_capture_rate": 0.752,
+    "dev_capture_rate": 0.783
+   },
+   {
+    "trial": 288,
+    "screen_capture_rate": 0.752,
+    "dev_capture_rate": 0.735
+   },
+   {
+    "trial": 196,
+    "screen_capture_rate": 0.748,
+    "dev_capture_rate": 0.755
+   },
+   {
+    "trial": 145,
+    "screen_capture_rate": 0.744,
+    "dev_capture_rate": 0.709
+   },
+   {
+    "trial": 154,
+    "screen_capture_rate": 0.74,
+    "dev_capture_rate": 0.72
+   },
+   {
+    "trial": 126,
+    "screen_capture_rate": 0.736,
+    "dev_capture_rate": 0.769
+   },
+   {
+    "trial": 99,
+    "screen_capture_rate": 0.736,
+    "dev_capture_rate": 0.728
+   },
+   {
+    "trial": 170,
+    "screen_capture_rate": 0.732,
+    "dev_capture_rate": 0.721
+   }
+  ]
+ }
+}

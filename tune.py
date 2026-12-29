@@ -24,13 +24,13 @@ DEV_SEEDS = range(0, 200)
 
 # name: (low, high, kind). "log" samples log-uniformly, "int" includes both ends.
 TRACKER_SPACE = {
-    "q": (1, 200, "log"), "r": (0.5, 2.0, "float"), "gate": (4, 25, "float"),
+    "q": (1, 200, "log"), "r": (0.5, 6.0, "float"), "gate": (4, 25, "float"),
     "confirm": (2, 6, "int"), "max_coast": (5, 80, "int"), "speed_snap": (0.0, 1.0, "float"),
     "visit": (0.0, 2.5, "float"), "flee_radius": (10, 25, "float"),
     "flee_weight": (0, 60, "float"), "stick": (0, 30, "float"),
 }
 SPACES = {
-    "chase": {"gate": (1, 20, "float"), "grow": (0.0, 2.0, "float"), "max_coast": (1, 60, "int"), "gain": (1, 20, "log")},
+    "chase": {"gate": (1, 20, "float"), "grow": (0.0, 2.0, "float"), "max_coast": (1, 80, "int"), "gain": (1, 20, "log")},
     "pn": {**TRACKER_SPACE, "n": (0.0, 8.0, "float"), "gain": (0.5, 20, "log")},
     "kalman": {**TRACKER_SPACE, "lead": (0.0, 1.2, "float"), "gain": (1, 20, "log")},
 }
@@ -40,7 +40,7 @@ PERIODS = {20: 1, 2: 10}  # decisions per second -> steps between decisions
 
 # At 2 Hz: step counts are divided by 10, per-call distances widened, proportional gains divided by 10.
 SPACES_2HZ = {
-    "chase": {"grow": (0.0, 20.0, "float"), "max_coast": (1, 6, "int"), "gain": (0.1, 2, "log")},
+    "chase": {"gate": (1, 25, "float"), "grow": (0.0, 20.0, "float"), "max_coast": (1, 8, "int"), "gain": (0.1, 2, "log")},
     "pn": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.05, 2, "log")},
     "kalman": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.1, 2, "log")},
 }

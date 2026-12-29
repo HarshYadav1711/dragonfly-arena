@@ -1,0 +1,144 @@
+"""Retune every non-LLM controller on the SPEC v2 world, then report. Development seeds only.
+
+python retune_v2.py --sample   time a short sample and estimate the full run
+python retune_v2.py            full retune at 20 Hz and 2 Hz, then the report
+
+Writes *_v2*.json parameter files and results/v2-dev-<timestamp>/. Version 1 files are not touched.
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from datetime import datetime
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+import baselines
+import dragonfly
+import evaluate
+import tune
+import tune_dragonfly
+
+ROOT = Path(__file__).parent
+FILES = {  # rate: (baselines, dragonfly)
+    20: (ROOT / "baselines_v2.json", ROOT / "dragonfly" / "params_v2.json"),
+    2: (ROOT / "baselines_v2_2hz.json", ROOT / "dragonfly" / "params_v2_2hz.json"),
+}
+EDGE = 0.05  # of the range (log scale for "log"); ints must sit on the bound
+
+# At import, so that spawned worker processes load the v2 files too.
+baselines.CONFIG = tune.CONFIG = FILES[20][0]
+baselines.CONFIG_2HZ = tune.CONFIG_2HZ = FILES[2][0]
+dragonfly.CONFIG = tune_dragonfly.CONFIG = FILES[20][1]
+dragonfly.CONFIG_2HZ = tune_dragonfly.CONFIG_2HZ = FILES[2][1]
+evaluate.CONFIG_2HZ, evaluate.DRAGONFLY_2HZ = FILES[2]
+
+
+def at_edge(value, low, high, kind):
+    """"low", "high" or None."""
+    if kind == "int":
+        return "low" if value <= low else "high" if value >= high else None
+    f = math.log if kind == "log" else float
+    where = (f(value) - f(low)) / (f(high) - f(low))
+    return "low" if where <= EDGE else "high" if where >= 1 - EDGE else None
+
+
+def edges():
+    lines = []
+    for hz, (base, fly) in FILES.items():
+        period = tune.PERIODS[hz]
+        chosen = {name: (p, tune.space_for(name, period))
+                  for name, p in json.loads(base.read_text())["params"].items()}
+        chosen["dragonfly"] = (json.loads(fly.read_text())["params"], tune_dragonfly.space_for(period))
+        for name, (params, space) in chosen.items():
+            for key, (low, high, kind) in space.items():
+                side = at_edge(params[key], low, high, kind)
+                if side:
+                    lines.append(f"- {hz} Hz {name} `{key}` = {params[key]} ({side} edge of {low} to {high}, {kind})")
+    return lines
+
+
+def sample():
+    """Time a few random trials of each search on the real pool and scale to the full budget."""
+    episodes = 5 * (tune.TRIALS * len(tune.SCREEN_SEEDS) + tune.FINALISTS * len(tune.DEV_SEEDS))
+    seeds, trials = range(4), 48
+    total = 0.0
+    with Pool() as pool:
+        pool.map(math.sqrt, range(1000), chunksize=1)  # start the workers before timing
+        pool.map(tune.evaluate, [("kalman", {}, range(1), 1)] * 16)
+        for hz, period in tune.PERIODS.items():
+            for name in [*baselines.CONTROLLERS, "dragonfly"]:
+                rng = np.random.default_rng(1)
+                fly = name == "dragonfly"
+                space = tune_dragonfly.space_for(period) if fly else tune.space_for(name, period)
+                params = [tune.sample(rng, space) for _ in range(trials)]
+                start = time.perf_counter()
+                if fly:
+                    pool.map(tune_dragonfly.evaluate, [(p, (), seeds, period) for p in params])
+                else:
+                    pool.map(tune.evaluate, [(name, p, seeds, period) for p in params])
+                seconds = (time.perf_counter() - start) / (trials * 5 * len(seeds)) * episodes
+                total += seconds
+                print(f"{hz:>2} Hz {name:<10} about {seconds / 60:.1f} min", flush=True)
+    print(f"search total about {total / 60:.0f} min on {os.cpu_count()} processes")
+
+
+def against(out):
+    """Dragonfly-inspired minus Kalman and minus PN, every scenario and rate, in one table."""
+    rows = evaluate.index(evaluate.load(out / "episodes.csv"))
+    lines = ["## Dragonfly-inspired minus Kalman and proportional navigation", "",
+             "Capture-rate points, paired 95% interval, development seeds. Below zero: a loss.", "",
+             "| rate | scenario | dragonfly | kalman | pn | minus kalman | minus pn |", "|---|---|---|---|---|---|---|"]
+    for hz, suffix in ((20, ""), (2, "@2hz")):
+        for s, label in evaluate.SCENARIOS.items():
+            names = [n + suffix for n in ("dragonfly", "kalman", "pn")]
+            rates = [np.mean([rows[n, s, seed]["captured"] for seed in tune.DEV_SEEDS]) for n in names]
+            diffs = [evaluate._show(evaluate.paired(rows, names[0], n, s, tune.DEV_SEEDS, "captured"), "captured")
+                     for n in names[1:]]
+            lines.append(f"| {hz} Hz | {s} {label} | " + " | ".join([f"{r:.1%}" for r in rates] + diffs) + " |")
+    lines += ["", "## Ablations at 2 Hz", "",
+              "Capture-rate points, full controller minus the variant, 95% interval. Above zero: the part helps.", "",
+              "| variant | " + " | ".join(evaluate.SCENARIOS.values()) + " |", "|" + "---|" * 6]
+    for name in evaluate.ABLATIONS:
+        lines.append(f"| {name} | " + " | ".join(
+            evaluate._show(evaluate.paired(rows, "dragonfly@2hz", name + "@2hz", s, tune.DEV_SEEDS, "captured"), "captured")
+            for s in evaluate.SCENARIOS) + " |")
+    return lines
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--sample", action="store_true", help="only time a short sample")
+    if parser.parse_args().sample:
+        return sample()
+    if any(path.exists() for pair in FILES.values() for path in pair):
+        sys.exit("v2 parameter files already exist; move them away to retune")
+
+    start = time.perf_counter()
+    for hz, period in tune.PERIODS.items():
+        print(f"== {hz} Hz baselines", flush=True)
+        sys.argv = ["tune.py", "--hz", str(hz)]
+        tune.main()
+        print(f"== {hz} Hz dragonfly-inspired ({(time.perf_counter() - start) / 60:.0f} min so far)", flush=True)
+        with Pool() as pool:
+            tune_dragonfly.search(pool, period)
+
+    out = evaluate.RESULTS / f"v2-dev-{datetime.now():%Y%m%d-%H%M%S}"
+    evaluate.run(out, tune.DEV_SEEDS, range(0), os.cpu_count())
+    found = edges()
+    text = "\n".join([f"## Chosen values at the edge of the search range (within {EDGE:.0%})", "",
+                      *(found or ["- None."]), "", *against(out)])
+    (out / "SUMMARY.md").write_text(text + "\n", encoding="utf-8")
+    print(text)
+    print(f"done in {(time.perf_counter() - start) / 60:.0f} min: {out}")
+
+
+if __name__ == "__main__":
+    assert at_edge(5, 5, 80, "int") == "low" and at_edge(40, 5, 80, "int") is None
+    assert at_edge(1.95, 0.5, 2.0, "float") == "high" and at_edge(1, 1, 200, "log") == "low"
+    main()

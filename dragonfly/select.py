@@ -7,7 +7,6 @@ a challenger beats it by a margin. Switched off: the strongest dot of this step 
 
 import math
 
-PRIME_SD = 1.5  # units; about the size of the observation noise
 MIN_PATH = 4  # points before a path says anything about where it goes next
 
 
@@ -70,7 +69,7 @@ class Selector:
             drive = salience(dot)
             if len(c.path) >= MIN_PATH:
                 error = math.dist(dot, fit(c.path, self.t))
-                drive *= 1 + self.p["priming"] * math.exp(-(error**2) / (2 * PRIME_SD**2))
+                drive *= 1 + self.p["priming"] * math.exp(-(error**2) / (2 * self.p["prime_sd"] ** 2))
             c.path = [*c.path, (self.t, *dot)][-self.p["window"] :]
             c.x, c.y = fit(c.path, self.t) if len(c.path) >= MIN_PATH else dot
             c.activity += keep * (drive - c.activity)
