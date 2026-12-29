@@ -7,7 +7,7 @@ Switched off: steer on the raw bearing of the selected position.
 
 import math
 
-from arena import DT, HUNTER_TURN
+from arena import HUNTER_TURN
 
 
 class Steering:
@@ -20,7 +20,7 @@ class Steering:
 
     def predict(self):
         """Where the gaze angle should be after the agent's own last turn."""
-        return math.remainder(self.gaze - self.last_turn * HUNTER_TURN * DT, math.tau)
+        return math.remainder(self.gaze - self.last_turn * HUNTER_TURN * self.p["dt"], math.tau)
 
     def turn(self, obs, position, direction):
         """Turn command toward position, leading it by the target's motion direction."""

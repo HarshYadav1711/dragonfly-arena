@@ -14,6 +14,23 @@ def agent_seed(scenario, seed):
     return int(np.random.default_rng([seed, scenario, 3]).integers(2**63))
 
 
+class Held:
+    """A controller that observes and acts only every `period` steps, holding its turn between."""
+
+    def __init__(self, agent, period):
+        self.agent, self.period = agent, period
+
+    def reset(self, seed):
+        self.agent.reset(seed)
+        self.step, self.turn = 0, 0.0
+
+    def act(self, observation):
+        if self.step % self.period == 0:
+            self.turn = self.agent.act(observation)
+        self.step += 1
+        return self.turn
+
+
 def run_episode(agent, scenario, seed, realtime=False, clock=time.perf_counter):
     """Return (captured, steps, trajectory).
 

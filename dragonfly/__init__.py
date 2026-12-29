@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from arena import SIZE
+from arena import DT, HUNTER_TURN, SIZE
 
 from .direction import DirectionUnits
 from .gain import GainMap
@@ -16,23 +16,26 @@ from .select import Selector
 from .steer import Steering
 
 CONFIG = Path(__file__).with_name("params.json")
+CONFIG_2HZ = Path(__file__).with_name("params_2hz.json")
 PARTS = ("gain", "wta", "units", "gaze")
 DEFAULTS = dict(
     boost=0.5, suppression=0.5, sigma=5.0, offset=1.0, coast_steps=6,  # gain map
     range=30.0, match_radius=4.0, decay=0.9, priming=0.5, resist=0.3, window=8, max_miss=20,  # selection
     lag=6, unit_decay=0.8,  # direction units
     gain=4.0, lead=0.7, gaze_alpha=0.6,  # steering
+    dt=DT,  # time between observations; not tuned
 )
 
 
 class DragonflyAgent:
-    def __init__(self, params=None, **parts):
+    def __init__(self, params=None, period=1, **parts):
         unknown = set(parts) - set(PARTS)
         if unknown:
             raise TypeError(f"unknown part {unknown}")
         if params is None:
-            params = json.loads(CONFIG.read_text())["params"] if CONFIG.exists() else {}
-        self.p = {**DEFAULTS, **params}
+            config = CONFIG if period == 1 else CONFIG_2HZ
+            params = json.loads(config.read_text())["params"] if config.exists() else {}
+        self.p = {**DEFAULTS, **params, "dt": DT * period}
         on = {part: parts.get(part, True) for part in PARTS}
         self.map = GainMap(self.p, on["gain"])
         self.selector = Selector(self.p, on["wta"])
@@ -93,6 +96,7 @@ class DragonflyAgent:
         turn = 0.5
         if math.dist((obs.x, obs.y), (SIZE / 2, SIZE / 2)) >= 15:
             angle = math.atan2(SIZE / 2 - obs.y, SIZE / 2 - obs.x) - obs.heading
-            turn = max(-1.0, min(1.0, 3 * math.remainder(angle, math.tau)))
+            gain = min(3, 1 / (HUNTER_TURN * self.p["dt"]))
+            turn = max(-1.0, min(1.0, gain * math.remainder(angle, math.tau)))
         self.steering.last_turn = turn
         return turn

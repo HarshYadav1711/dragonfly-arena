@@ -2,6 +2,7 @@
 
 python tune.py           random search, writes baselines.json
 python tune.py --report  print dev-seed results for the saved parameters
+python tune.py --hz 2    the same for controllers held to 2 Hz (baselines_2hz.json)
 """
 
 import argparse
@@ -12,8 +13,8 @@ from multiprocessing import Pool
 import numpy as np
 
 from arena import DT, SCENARIOS
-from baselines import CONFIG, CONTROLLERS
-from run import run_episode
+from baselines import CONFIG, CONFIG_2HZ, CONTROLLERS
+from run import Held, run_episode
 
 SEARCH_SEED = 0
 TRIALS = 300  # per controller, the same for all
@@ -35,6 +36,25 @@ SPACES = {
 }
 
 
+PERIODS = {20: 1, 2: 10}  # decisions per second -> steps between decisions
+
+# At 2 Hz: step counts are divided by 10, per-call distances widened, proportional gains divided by 10.
+SPACES_2HZ = {
+    "chase": {"grow": (0.0, 20.0, "float"), "max_coast": (1, 6, "int"), "gain": (0.1, 2, "log")},
+    "pn": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.05, 2, "log")},
+    "kalman": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.1, 2, "log")},
+}
+
+
+def space_for(name, period):
+    return SPACES[name] if period == 1 else {**SPACES[name], **SPACES_2HZ[name]}
+
+
+def clip(params, space):
+    """Trial 0: the defaults, moved inside this rate's ranges."""
+    return {k: min(max(params[k], low), high) for k, (low, high, _) in space.items()}
+
+
 def sample(rng, space):
     params = {}
     for key, (low, high, kind) in space.items():
@@ -49,9 +69,9 @@ def sample(rng, space):
 
 def evaluate(job):
     """Return {scenario: (capture rate, median capture time in s or None)}."""
-    name, params, seeds = job
+    name, params, seeds, period = job
     assert seeds.start >= 0 and seeds.stop <= 200, "development seeds only"
-    agent = CONTROLLERS[name](params)
+    agent = Held(CONTROLLERS[name](params, period), period)
     results = {}
     for scenario in SCENARIOS:
         times = []
@@ -70,15 +90,15 @@ def score(results):
     return (float(np.mean(rates)), -float(np.mean(times)))
 
 
-def search(pool, name):
+def search(pool, name, period=1):
     agent = CONTROLLERS[name]
     rng = np.random.default_rng([SEARCH_SEED, list(SPACES).index(name)])
     # Trial 0 is the hand-picked default, so tuning can never end below it on the screen seeds.
-    defaults = agent({}).p
-    trials = [{k: defaults[k] for k in SPACES[name]}] + [sample(rng, SPACES[name]) for _ in range(TRIALS - 1)]
-    screened = [score(r) for r in pool.map(evaluate, [(name, p, SCREEN_SEEDS) for p in trials])]
+    space = space_for(name, period)
+    trials = [clip(agent({}, period).p, space)] + [sample(rng, space) for _ in range(TRIALS - 1)]
+    screened = [score(r) for r in pool.map(evaluate, [(name, p, SCREEN_SEEDS, period) for p in trials])]
     top = sorted(range(TRIALS), key=screened.__getitem__, reverse=True)[:FINALISTS]
-    full = pool.map(evaluate, [(name, trials[i], DEV_SEEDS) for i in top])
+    full = pool.map(evaluate, [(name, trials[i], DEV_SEEDS, period) for i in top])
     best = max(range(len(top)), key=lambda k: score(full[k]))
     print(f"{name}: best trial {top[best]}, dev mean capture rate {score(full[best])[0]:.3f}")
     finalists = [
@@ -88,9 +108,9 @@ def search(pool, name):
     return trials[top[best]], {"best_trial": top[best], "finalists": finalists}
 
 
-def report(pool):
-    params = json.loads(CONFIG.read_text())["params"]
-    results = pool.map(evaluate, [(name, params[name], DEV_SEEDS) for name in CONTROLLERS])
+def report(pool, period=1):
+    params = json.loads((CONFIG if period == 1 else CONFIG_2HZ).read_text())["params"]
+    results = pool.map(evaluate, [(name, params[name], DEV_SEEDS, period) for name in CONTROLLERS])
     print(f"Development seeds {DEV_SEEDS[0]}-{DEV_SEEDS[-1]} (also the tuning seeds, so optimistic).")
     print("capture rate / median capture time of captured episodes")
     print(f"{'scenario':<28}" + "".join(f"{name:>17}" for name in CONTROLLERS))
@@ -105,11 +125,13 @@ def report(pool):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", action="store_true", help="do not tune, only print results")
+    parser.add_argument("--hz", type=int, default=20, choices=PERIODS, help="decisions per second")
     args = parser.parse_args()
+    period = PERIODS[args.hz]
     with Pool() as pool:
         if not args.report:
-            found = {name: search(pool, name) for name in CONTROLLERS}
-            CONFIG.write_text(json.dumps({
+            found = {name: search(pool, name, period) for name in CONTROLLERS}
+            (CONFIG if period == 1 else CONFIG_2HZ).write_text(json.dumps({
                 "params": {name: params for name, (params, _) in found.items()},
                 "search": {
                     "method": "random search (trial 0 = defaults): screen all trials, re-run the finalists on all dev seeds",
@@ -120,11 +142,11 @@ def main():
                     "finalists": FINALISTS,
                     "final_seeds": [DEV_SEEDS[0], DEV_SEEDS[-1]],
                     "episodes_per_controller": 5 * (TRIALS * len(SCREEN_SEEDS) + FINALISTS * len(DEV_SEEDS)),
-                    "spaces": SPACES,
+                    "spaces": {name: space_for(name, period) for name in CONTROLLERS},
                     "results": {name: log for name, (_, log) in found.items()},
                 },
             }, indent=1) + "\n")
-        report(pool)
+        report(pool, period)
 
 
 if __name__ == "__main__":

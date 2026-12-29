@@ -3,6 +3,7 @@
 python tune_dragonfly.py                    random search with the Kalman budget, writes dragonfly/params.json
 python tune_dragonfly.py --report           ablation table on the development seeds
 python tune_dragonfly.py --off gain units   one variant with those parts switched off
+python tune_dragonfly.py --hz 2             the same, held to 2 Hz (params_2hz.json)
 """
 
 import argparse
@@ -13,9 +14,9 @@ import numpy as np
 
 from arena import DT, SCENARIOS
 from baselines import KalmanAgent
-from dragonfly import CONFIG, DEFAULTS, PARTS, DragonflyAgent
-from run import run_episode
-from tune import DEV_SEEDS, FINALISTS, SCREEN_SEEDS, SEARCH_SEED, TRIALS, sample, score
+from dragonfly import CONFIG, CONFIG_2HZ, DEFAULTS, PARTS, DragonflyAgent
+from run import Held, run_episode
+from tune import DEV_SEEDS, FINALISTS, PERIODS, SCREEN_SEEDS, SEARCH_SEED, TRIALS, clip, sample, score
 
 SPACE = {
     "boost": (0.0, 1.0, "float"), "suppression": (0.0, 0.5, "float"), "sigma": (1.5, 15, "log"),
@@ -28,11 +29,25 @@ SPACE = {
 }
 
 
+# At 2 Hz, by the same rule as tune.SPACES_2HZ. coast_steps, lag, window and max_miss count calls.
+SPACE_2HZ = {
+    "coast_steps": (0, 2, "int"), "match_radius": (2.0, 20.0, "float"), "offset": (0.0, 12.0, "float"),
+    "decay": (0.05, 0.9, "float"), "window": (4, 8, "int"), "max_miss": (1, 8, "int"),
+    "lag": (1, 4, "int"), "unit_decay": (0.0, 0.6, "float"), "gain": (0.1, 2, "log"),
+}
+
+
+def space_for(period):
+    return SPACE if period == 1 else {**SPACE, **SPACE_2HZ}
+
+
 def evaluate(job):
     """Return {scenario: [(captured, seconds), ...]} over the seeds. params None means Kalman."""
-    params, off, seeds = job
+    params, off, seeds, period = job
     assert seeds.start >= 0 and seeds.stop <= 200, "development seeds only"
-    agent = KalmanAgent() if params is None else DragonflyAgent(params, **{part: False for part in off})
+    agent = (KalmanAgent(period=period) if params is None
+             else DragonflyAgent(params, period, **{part: False for part in off}))
+    agent = Held(agent, period)
     results = {}
     for scenario in SCENARIOS:
         episodes = [run_episode(agent, scenario, seed)[:2] for seed in seeds]
@@ -49,14 +64,15 @@ def summary(results):
     return out
 
 
-def search(pool):
+def search(pool, period=1):
     rng = np.random.default_rng([SEARCH_SEED, 3])  # 0-2 are the baselines
-    trials = [{k: DEFAULTS[k] for k in SPACE}] + [sample(rng, SPACE) for _ in range(TRIALS - 1)]
-    screened = [score(summary(r)) for r in pool.map(evaluate, [(p, (), SCREEN_SEEDS) for p in trials])]
+    space = space_for(period)
+    trials = [clip(DEFAULTS, space)] + [sample(rng, space) for _ in range(TRIALS - 1)]
+    screened = [score(summary(r)) for r in pool.map(evaluate, [(p, (), SCREEN_SEEDS, period) for p in trials])]
     top = sorted(range(TRIALS), key=screened.__getitem__, reverse=True)[:FINALISTS]
-    full = [score(summary(r)) for r in pool.map(evaluate, [(trials[i], (), DEV_SEEDS) for i in top])]
+    full = [score(summary(r)) for r in pool.map(evaluate, [(trials[i], (), DEV_SEEDS, period) for i in top])]
     best = max(range(len(top)), key=full.__getitem__)
-    CONFIG.write_text(json.dumps({
+    (CONFIG if period == 1 else CONFIG_2HZ).write_text(json.dumps({
         "params": trials[top[best]],
         "search": {
             "method": "the baselines' procedure (tune.py): screen all trials, re-run the finalists on all dev seeds",
@@ -66,7 +82,7 @@ def search(pool):
             "finalists_count": FINALISTS,
             "final_seeds": [DEV_SEEDS[0], DEV_SEEDS[-1]],
             "episodes": 5 * (TRIALS * len(SCREEN_SEEDS) + FINALISTS * len(DEV_SEEDS)),
-            "space": SPACE,
+            "space": space,
             "best_trial": top[best],
             "finalists": [
                 {"trial": i, "screen_capture_rate": round(screened[i][0], 4), "dev_capture_rate": round(s[0], 4)}
@@ -85,12 +101,12 @@ def difference(full, other):
     return f"{d.mean() * 100:+.1f} [{low * 100:+.1f}, {high * 100:+.1f}]"
 
 
-def report(pool):
-    params = json.loads(CONFIG.read_text())["params"]
+def report(pool, period=1):
+    params = json.loads((CONFIG if period == 1 else CONFIG_2HZ).read_text())["params"]
     variants = {"full": (params, ())}
     variants |= {f"no {part}": (params, (part,)) for part in PARTS}
     variants |= {"all off": (params, PARTS), "kalman": (None, ())}
-    results = dict(zip(variants, pool.map(evaluate, [(*v, DEV_SEEDS) for v in variants.values()])))
+    results = dict(zip(variants, pool.map(evaluate, [(*v, DEV_SEEDS, period) for v in variants.values()])))
 
     print(f"Development seeds {DEV_SEEDS[0]}-{DEV_SEEDS[-1]} (also the tuning seeds, so optimistic).")
     print("\ncapture rate / median capture time of captured episodes (s)")
@@ -116,16 +132,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report", action="store_true", help="do not tune, only print the ablation table")
     mode.add_argument("--off", nargs="+", choices=PARTS, help="run one variant with these parts off")
+    parser.add_argument("--hz", type=int, default=20, choices=PERIODS, help="decisions per second")
     args = parser.parse_args()
+    period = PERIODS[args.hz]
     with Pool() as pool:
         if args.off:
-            table = summary(pool.apply(evaluate, [(json.loads(CONFIG.read_text())["params"], args.off, DEV_SEEDS)]))
+            table = summary(pool.apply(evaluate, [(json.loads((CONFIG if period == 1 else CONFIG_2HZ).read_text())["params"], args.off,
+                                             DEV_SEEDS, period)]))
             for scenario, label in SCENARIOS.items():
                 print(f"{scenario} {label:<26}{table[scenario][0]:.1%}")
         else:
             if not args.report:
-                search(pool)
-            report(pool)
+                search(pool, period)
+            report(pool, period)
 
 
 if __name__ == "__main__":

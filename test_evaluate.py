@@ -100,11 +100,40 @@ def test_dev_run_writes_config_csv_and_report(tmp_path):
     assert (out / "config.json").exists()
 
 
+def test_two_hz_controllers_get_their_own_table_once_tuned(tmp_path, monkeypatch):
+    agent = evaluate.make_agent("dragonfly@2hz")
+    assert agent.period == agent.agent.selector.p["dt"] / 0.05 == 10
+    monkeypatch.setattr(evaluate, "two_hz", lambda: evaluate.AGENTS_2HZ)
+    monkeypatch.setattr(evaluate, "make_config", lambda *a: {
+        "seeds": "dev", "commit": "x", "dirty": False, "workers": 1, "machine": "m", "levels": {"1": 0},
+        "seed_range": [0, 1], "llm_seed_range": [0, 0], "sha256": {}, "llm": None})
+    out = evaluate.run(tmp_path / "run", seeds=range(1), llm_seeds=range(0), workers=1)
+    report = (out / "REPORT.md").read_text(encoding="utf-8")
+    assert "## 2 Hz" in report and "kalman@2hz" in report and "SPEC v2 world" in report
+
+
+def test_the_llm_is_not_compared_before_passing_the_gate(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate, "OllamaProvider", Echo)
+    monkeypatch.setattr(evaluate.gate, "passed", lambda info: False)
+    with pytest.raises(SystemExit, match="gate"):
+        evaluate.run(tmp_path / "run", seeds=range(1), llm_seeds=range(1), workers=1)
+
+
 def test_test_seeds_need_a_clean_tree_and_no_earlier_test_run(tmp_path):
+    record = tmp_path / "TEST_RUNS.txt"
+    with pytest.raises(SystemExit, match="missing"):
+        evaluate.check_test_run(tmp_path, "", record)
+    record.write_text("# header\n")
+    evaluate.check_test_run(tmp_path, "", record)
     with pytest.raises(SystemExit, match="uncommitted"):
-        evaluate.check_test_run(tmp_path, dirty=" M arena.py")
+        evaluate.check_test_run(tmp_path, " M arena.py", record)
     old = tmp_path / "20260101-000000"
     old.mkdir()
     (old / "config.json").write_text('{"seeds": "test"}')
     with pytest.raises(SystemExit, match="already"):
-        evaluate.check_test_run(tmp_path, dirty="")
+        evaluate.check_test_run(tmp_path, "", record)
+    (old / "config.json").unlink()  # results deleted: the record still refuses
+    old.rmdir()
+    evaluate.record_test_run(record, old, {"created": "2026-01-01T00:00:00", "commit": "abc"})
+    with pytest.raises(SystemExit, match="already"):
+        evaluate.check_test_run(tmp_path, "", record)

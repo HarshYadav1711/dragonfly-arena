@@ -1,0 +1,19 @@
+{
+ "model": {
+  "provider": "freellmapi",
+  "model": "groq:openai/gpt-oss-120b",
+  "reasoning_effort": "medium",
+  "max_tokens": 4096
+ },
+ "fingerprint": "7d2902240cb2838356bb41c4c54b121a1a19ab6647b447783ce0afaf64ee5467",
+ "correct": 40,
+ "invalid": 0,
+ "timeouts": 0,
+ "median_latency_s": 1.4935,
+ "served": [
+  "groq/openai/gpt-oss-120b"
+ ],
+ "passed": true,
+ "of": 40,
+ "pass_mark": 32
+}

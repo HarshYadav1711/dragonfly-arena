@@ -21,14 +21,16 @@ from pathlib import Path
 
 import numpy as np
 
-from arena import DT, SCENARIOS, Arena
-from baselines import ChaseAgent, KalmanAgent, PNAgent, PursuitAgent
-from dragonfly import PARTS, DragonflyAgent
+import gate
+from arena import DT, SCENARIOS, V2, Arena
+from baselines import CONFIG_2HZ, ChaseAgent, KalmanAgent, PNAgent, PursuitAgent
+from dragonfly import CONFIG_2HZ as DRAGONFLY_2HZ, PARTS, DragonflyAgent
 from llm import PERIOD, SYSTEM_PROMPT, LLMAgent, OllamaProvider
-from run import run_episode
+from run import Held, run_episode
 
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
+RECORD = ROOT / "TEST_RUNS.txt"  # tracked, so deleting results/ does not allow a second test run
 TEST_SEEDS = range(10000, 11000)  # SPEC.md
 LLM_TEST_SEEDS = range(10000, 10200)  # SPEC.md
 MAX_CALLS = 400 // PERIOD  # per episode
@@ -36,15 +38,18 @@ MAX_CALLS = 400 // PERIOD  # per episode
 OCCLUSION_STEPS = 10  # 0.5 s
 RECOVERY_STEPS = 100  # 5 s
 
-AGENTS = {
+CLASSES = {
     "dragonfly": DragonflyAgent,
     "kalman": KalmanAgent,
     "pursuit": PursuitAgent,
     "chase": ChaseAgent,
     "pn": PNAgent,
-    **{f"no {part}": (lambda part=part: DragonflyAgent(**{part: False})) for part in PARTS},
-    "all off": lambda: DragonflyAgent(**{part: False for part in PARTS}),
+    **{f"no {part}": (lambda part=part, **kw: DragonflyAgent(**{part: False}, **kw)) for part in PARTS},
+    "all off": lambda **kw: DragonflyAgent(**{part: False for part in PARTS}, **kw),
 }
+AGENTS = dict(CLASSES)  # 20 Hz: a decision every step
+# The same controllers held to 2 Hz, the LLM's rate, with parameters tuned for it.
+AGENTS_2HZ = {f"{name}@2hz": (lambda make=make: Held(make(period=PERIOD), PERIOD)) for name, make in CLASSES.items()}
 ABLATIONS = [name for name in AGENTS if name.startswith("no ") or name == "all off"]
 
 COLUMNS = {  # name: type when read back from the CSV
@@ -66,7 +71,12 @@ DEFINITIONS = {
 
 
 def make_agent(name):
-    return AGENTS[name]()
+    return (AGENTS | AGENTS_2HZ)[name]()
+
+
+def two_hz():
+    """The 2 Hz controllers, once both of their parameter files exist."""
+    return AGENTS_2HZ if CONFIG_2HZ.exists() and DRAGONFLY_2HZ.exists() else {}
 
 
 def wrong_targets(trajectory):
@@ -277,10 +287,29 @@ def _losses(rows, groups):
     return lines or ["- No loss found."]
 
 
+def _two_hz(rows, names, seeds, llm_seeds):
+    header = [f"{s} {label}" for s, label in SCENARIOS.items()]
+    subset = f"llm ({llm_seeds[0]}-{llm_seeds[-1]})" if llm_seeds else None
+    entries = [(n, n, seeds) for n in names] + ([(subset, "llm", llm_seeds)] if subset else [])
+    out = ["## 2 Hz: every controller observes and acts every 10 steps", "",
+           "Capture rate. Secondary to the verdict above, which is at 20 Hz.", ""]
+    out += _table(["agent", *header], [
+        [label, *(f"{np.mean([rows[name, s, seed]['captured'] for seed in group]):.1%}" for s in SCENARIOS)]
+        for label, name, group in entries
+    ])
+    out += ["Capture-rate points, dragonfly@2hz minus the row, paired 95% interval. Below zero: a loss.", ""]
+    out += _table(["agent", *header], [
+        [label, *(_show(paired(rows, "dragonfly@2hz", name, s, group, "captured"), "captured") for s in SCENARIOS)]
+        for label, name, group in entries if name != "dragonfly@2hz"
+    ])
+    return out
+
+
 def report(rows, seeds, llm_seeds, config):
     """Return (REPORT.md, DETAILS.md)."""
     rows = index(rows)
     names = list(AGENTS)
+    slow = [n for n in AGENTS_2HZ if (n, 1, seeds[0]) in rows]
     test = config["seeds"] == "test"
     groups = [("all seeds", seeds, names)]
     if llm_seeds:
@@ -288,6 +317,8 @@ def report(rows, seeds, llm_seeds, config):
 
     title = "TEST-SEED" if test else "DEVELOPMENT-SEED (not a result: these seeds were used for tuning)"
     head = [
+        "SPEC v2 world, scenario levels " + ", ".join(f"{s}:{k}" for s, k in config["levels"].items()) + ".",
+        "",
         f"Commit `{config['commit']}`{' with uncommitted changes' if config['dirty'] else ''}. "
         f"Seeds {seeds[0]}-{seeds[-1]}"
         + (f"; LLM and its comparisons on {llm_seeds[0]}-{llm_seeds[-1]}." if llm_seeds else "; LLM not run."),
@@ -320,6 +351,9 @@ def report(rows, seeds, llm_seeds, config):
         for name in ABLATIONS
     ])
 
+    if slow:
+        out += _two_hz(rows, slow, seeds, llm_seeds)
+
     if llm_seeds:
         eps = [rows["llm", s, seed] for s in SCENARIOS for seed in llm_seeds]
         calls, invalid, timeouts, prompt, reply, seconds = (
@@ -344,15 +378,18 @@ def report(rows, seeds, llm_seeds, config):
             f"- Compute time was measured with {config['workers']} worker processes on {config['machine']}.", ""]
 
     details = [f"# {title} details", "", *head]
+    if slow:
+        groups.append(("2 Hz", seeds, slow))
     for group, group_seeds, group_names in groups:
         details += [f"## Metrics, {group} ({group_seeds[0]}-{group_seeds[-1]})", ""]
         for scenario, label in SCENARIOS.items():
             details += [f"### {scenario} {label}", "", *_summary(rows, group_names, scenario, group_seeds)]
             metrics = [m for m in METRICS if ONLY_IN.get(m, scenario) == scenario]
-            details += ["Paired difference, dragonfly minus the agent in the row, with 95% interval:", ""]
+            base = "dragonfly@2hz" if group == "2 Hz" else "dragonfly"
+            details += [f"Paired difference, {base} minus the agent in the row, with 95% interval:", ""]
             details += _table(["agent", *(METRICS[m][0] for m in metrics)], [
-                [other, *(_show(paired(rows, "dragonfly", other, scenario, group_seeds, m), m) for m in metrics)]
-                for other in group_names if other != "dragonfly"
+                [other, *(_show(paired(rows, base, other, scenario, group_seeds, m), m) for m in metrics)]
+                for other in group_names if other != base
             ])
     return "\n".join(out), "\n".join(details)
 
@@ -365,7 +402,17 @@ def dirty_files():
     return _git("status", "--porcelain", "--", ".", ":(exclude)results")
 
 
-def check_test_run(results, dirty):
+def record_test_run(record, out, config):
+    with record.open("a", encoding="utf-8") as file:
+        file.write(f"{config['created']} {out.name} commit {config['commit']}\n")
+
+
+def check_test_run(results, dirty, record=RECORD):
+    if not record.exists():
+        sys.exit(f"{record.name} is missing. Restore it from git: it records whether a test run happened.")
+    runs = [line for line in record.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    if runs:
+        sys.exit(f"A test run already exists ({record.name}): {runs[0]}")
     if dirty:
         sys.exit(f"Commit first: a test run needs no uncommitted changes.\n{dirty}")
     for config in results.glob("*/config.json"):
@@ -389,7 +436,11 @@ def make_config(seeds, llm_seeds, workers, provider):
         "parameters": {
             "kalman, pn, chase": json.loads((ROOT / "baselines.json").read_text())["params"],
             "dragonfly": json.loads((ROOT / "dragonfly" / "params.json").read_text())["params"],
-        },
+        } | ({
+            "kalman, pn, chase at 2 Hz": json.loads(CONFIG_2HZ.read_text())["params"],
+            "dragonfly at 2 Hz": json.loads(DRAGONFLY_2HZ.read_text())["params"],
+        } if two_hz() else {}),
+        "levels": {str(s): k for s, k in V2.items()},
         "llm": provider and {**provider.info, "system_prompt": SYSTEM_PROMPT, "period_steps": PERIOD},
         "definitions": DEFINITIONS,
         "sha256": {f.relative_to(ROOT).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
@@ -410,6 +461,8 @@ def _job(job):
 def run(out, seeds, llm_seeds, workers):
     """Run every missing episode into out/, then write the report. Returns out."""
     provider = OllamaProvider() if llm_seeds else None
+    if llm_seeds and not gate.passed(provider.info):
+        sys.exit("The LLM has not passed the direction gate with this model and prompt: run gate.py --final.")
     config = make_config(seeds, llm_seeds, workers, provider)
     out.mkdir(parents=True, exist_ok=True)
     path, config_path = out / "episodes.csv", out / "config.json"
@@ -421,6 +474,8 @@ def run(out, seeds, llm_seeds, workers):
         config = old
     else:
         config_path.write_text(json.dumps(config, indent=1) + "\n")
+        if config["seeds"] == "test":  # before any episode, so an interrupted run counts too
+            record_test_run(RECORD, out, config)
 
     rows = load(path)
     if path.exists():  # rewrite without a cut-off line
@@ -428,7 +483,7 @@ def run(out, seeds, llm_seeds, workers):
         save(path, rows)
     done = index(rows)
 
-    jobs = [(a, s, seed) for a in AGENTS for s in SCENARIOS for seed in seeds if (a, s, seed) not in done]
+    jobs = [(a, s, seed) for a in [*AGENTS, *two_hz()] for s in SCENARIOS for seed in seeds if (a, s, seed) not in done]
     print(f"{len(jobs)} episodes without the LLM", flush=True)
     if jobs:
         with Pool(workers) as pool:

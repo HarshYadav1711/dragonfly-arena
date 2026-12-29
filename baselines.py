@@ -18,9 +18,13 @@ TRACKER_DEFAULTS = dict(
 )
 
 
-def _params(name, defaults, given):
+CONFIG_2HZ = CONFIG.with_name("baselines_2hz.json")
+
+
+def _params(name, defaults, given, period):
     if given is None:
-        given = json.loads(CONFIG.read_text())["params"][name] if CONFIG.exists() else {}
+        config = CONFIG if period == 1 else CONFIG_2HZ
+        given = json.loads(config.read_text())["params"][name] if config.exists() else {}
     return {**defaults, **given}
 
 
@@ -33,18 +37,20 @@ def _fold(value, velocity):
 class Track:
     """Constant-velocity Kalman filter. x and y share one 2x2 covariance (isotropic noise)."""
 
-    def __init__(self, x, y, r):
+    def __init__(self, x, y, r, period=1):
+        self.dt = DT * period  # time between observations
         self.x, self.y, self.vx, self.vy = x, y, 0.0, 0.0
         self.pp, self.pv, self.vv = r * r, 0.0, PREY_SPEED**2
         self.hits, self.misses, self.confirmed = 1, 0, False
         self.fleeing, self.visited = 0.0, False
 
     def predict(self, q):
-        self.x, self.vx = _fold(self.x + self.vx * DT, self.vx)
-        self.y, self.vy = _fold(self.y + self.vy * DT, self.vy)
-        self.pp += DT * (2 * self.pv + DT * self.vv) + q * DT**3 / 3
-        self.pv += DT * self.vv + q * DT**2 / 2
-        self.vv += q * DT
+        dt = self.dt
+        self.x, self.vx = _fold(self.x + self.vx * dt, self.vx)
+        self.y, self.vy = _fold(self.y + self.vy * dt, self.vy)
+        self.pp += dt * (2 * self.pv + dt * self.vv) + q * dt**3 / 3
+        self.pv += dt * self.vv + q * dt**2 / 2
+        self.vv += q * dt
 
     def update(self, dot, r, speed_snap):
         s = self.pp + r * r
@@ -66,8 +72,8 @@ class Track:
 class Tracker:
     """Gated nearest-neighbour multi-target tracking, plus a choice of which track is the prey."""
 
-    def __init__(self, params):
-        self.p = params
+    def __init__(self, params, period=1):
+        self.p, self.period = params, period
         self.tracks, self.current = [], None
 
     def update(self, dots, hunter):
@@ -97,7 +103,7 @@ class Tracker:
             if i not in used_tracks:
                 track.misses += 1
         self.tracks = [t for t in self.tracks if t.misses <= (p["max_coast"] if t.confirmed else 1)]
-        self.tracks += [Track(x, y, p["r"]) for j, (x, y) in enumerate(dots) if j not in used_dots]
+        self.tracks += [Track(x, y, p["r"], self.period) for j, (x, y) in enumerate(dots) if j not in used_dots]
 
         for track in self.tracks:
             if not track.confirmed:
@@ -109,7 +115,7 @@ class Tracker:
             speed = math.hypot(track.vx, track.vy)
             if distance < p["flee_radius"] and distance > 0 and speed > 1:
                 heading_away = (track.vx * away_x + track.vy * away_y) / (speed * distance)
-                track.fleeing += 0.05 * (heading_away - track.fleeing)
+                track.fleeing += min(1.0, 0.05 * self.period) * (heading_away - track.fleeing)
 
     def target(self, hunter):
         """The track most likely to be the prey, or None."""
@@ -120,7 +126,7 @@ class Tracker:
                 math.hypot(t.x - hunter[0], t.y - hunter[1])
                 - p["flee_weight"] * t.fleeing
                 - p["stick"] * (t is self.current)
-                + 0.5 * t.misses
+                + 0.5 * t.misses * self.period
                 + 1000 * t.visited
             )
 
@@ -150,12 +156,12 @@ def _clip(value):
     return max(-1.0, min(1.0, value))
 
 
-def _search(obs):
+def _search(obs, period=1):
     """Nothing to chase: go to the middle, then circle. Holding 0 can pin the hunter to a wall."""
     centre = (SIZE / 2, SIZE / 2)
     if math.dist((obs.x, obs.y), centre) < 15:
         return 0.5
-    return _clip(3 * _bearing_error(obs, centre))
+    return _clip(min(3, 1 / (HUNTER_TURN * DT * period)) * _bearing_error(obs, centre))
 
 
 class ChaseAgent:
@@ -163,8 +169,9 @@ class ChaseAgent:
 
     DEFAULTS = dict(gate=5.0, grow=0.5, max_coast=10, gain=4.0)
 
-    def __init__(self, params=None):
-        self.p = _params("chase", self.DEFAULTS, params)
+    def __init__(self, params=None, period=1):
+        self.period = period
+        self.p = _params("chase", self.DEFAULTS, params, period)
         self.reset(0)
 
     def reset(self, seed):
@@ -181,12 +188,15 @@ class ChaseAgent:
             if self.misses > self.p["max_coast"]:
                 self.last = None
         if self.last is None:
-            return _search(obs)
+            return _search(obs, self.period)
         return _clip(self.p["gain"] * _bearing_error(obs, self.last))
 
 
 class PursuitAgent:
     """SPEC.md pure pursuit: turn toward the nearest dot, hold 0 without one. No parameters."""
+
+    def __init__(self, period=1):
+        self.period = period
 
     def reset(self, seed):
         pass
@@ -194,21 +204,22 @@ class PursuitAgent:
     def act(self, obs):
         dot = min(obs.dots, key=lambda d: math.dist(d, (obs.x, obs.y)), default=None)
         # Full turn until the bearing is within one step's reach, so it never overshoots.
-        return 0.0 if dot is None else _clip(_bearing_error(obs, dot) / (HUNTER_TURN * DT))
+        return 0.0 if dot is None else _clip(_bearing_error(obs, dot) / (HUNTER_TURN * DT * self.period))
 
 
 class _TrackingAgent:
-    def __init__(self, params=None):
-        self.p = _params(self.name, {**TRACKER_DEFAULTS, **self.DEFAULTS}, params)
+    def __init__(self, params=None, period=1):
+        self.period = period
+        self.p = _params(self.name, {**TRACKER_DEFAULTS, **self.DEFAULTS}, params, period)
         self.reset(0)
 
     def reset(self, seed):
-        self.tracker = Tracker(self.p)
+        self.tracker = Tracker(self.p, self.period)
 
     def act(self, obs):
         self.tracker.update(obs.dots, (obs.x, obs.y))
         target = self.tracker.target((obs.x, obs.y))
-        return _search(obs) if target is None else _clip(self.steer(obs, target))
+        return _search(obs, self.period) if target is None else _clip(self.steer(obs, target))
 
 
 class PNAgent(_TrackingAgent):

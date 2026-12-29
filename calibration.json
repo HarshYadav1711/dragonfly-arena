@@ -1,0 +1,204 @@
+{
+ "rule": "The rule, fixed before the first run: a scenario takes the first ladder level (arena.LEVELS) at which Kalman captures at most 80% of seeds 0-199, screened with its v1 parameters. Kalman is then retuned on the chosen levels; any scenario still above 80% moves up one level and the retune repeats. A level below 40% is reported, not adjusted. The retuned parameters are thrown away.",
+ "seeds": [
+  0,
+  199
+ ],
+ "ladder": [
+  {
+   "noise_sd": 1.0,
+   "dropout": 0.0,
+   "jink": 0.0
+  },
+  {
+   "noise_sd": 1.5,
+   "dropout": 0.07,
+   "jink": 0.25
+  },
+  {
+   "noise_sd": 2.0,
+   "dropout": 0.14,
+   "jink": 0.5
+  },
+  {
+   "noise_sd": 2.5,
+   "dropout": 0.21,
+   "jink": 0.75
+  },
+  {
+   "noise_sd": 3.0,
+   "dropout": 0.28,
+   "jink": 1.0
+  },
+  {
+   "noise_sd": 3.5,
+   "dropout": 0.35,
+   "jink": 1.25
+  },
+  {
+   "noise_sd": 4.0,
+   "dropout": 0.42,
+   "jink": 1.5
+  },
+  {
+   "noise_sd": 4.5,
+   "dropout": 0.49,
+   "jink": 1.75
+  },
+  {
+   "noise_sd": 5.0,
+   "dropout": 0.56,
+   "jink": 2.0
+  },
+  {
+   "noise_sd": 5.5,
+   "dropout": 0.63,
+   "jink": 2.25
+  },
+  {
+   "noise_sd": 6.0,
+   "dropout": 0.7,
+   "jink": 2.5
+  }
+ ],
+ "screen_capture_v1_params": {
+  "1": [
+   1.0,
+   1.0,
+   0.955,
+   0.835,
+   0.725,
+   0.555,
+   0.34,
+   0.345,
+   0.29,
+   0.21,
+   0.2
+  ],
+  "2": [
+   1.0,
+   1.0,
+   0.92,
+   0.88,
+   0.76,
+   0.59,
+   0.415,
+   0.34,
+   0.285,
+   0.215,
+   0.25
+  ],
+  "3": [
+   0.995,
+   0.995,
+   0.93,
+   0.81,
+   0.65,
+   0.47,
+   0.355,
+   0.23,
+   0.23,
+   0.235,
+   0.24
+  ],
+  "4": [
+   1.0,
+   0.745,
+   0.4,
+   0.235,
+   0.155,
+   0.095,
+   0.13,
+   0.095,
+   0.115,
+   0.12,
+   0.15
+  ],
+  "5": [
+   0.9,
+   0.56,
+   0.35,
+   0.22,
+   0.175,
+   0.145,
+   0.155,
+   0.14,
+   0.13,
+   0.165,
+   0.15
+  ]
+ },
+ "retune_rounds": [
+  {
+   "levels": {
+    "1": 4,
+    "2": 4,
+    "3": 4,
+    "4": 1,
+    "5": 1
+   },
+   "kalman_capture": {
+    "1": 0.975,
+    "2": 0.97,
+    "3": 0.95,
+    "4": 0.615,
+    "5": 0.71
+   }
+  },
+  {
+   "levels": {
+    "1": 5,
+    "2": 5,
+    "3": 5,
+    "4": 1,
+    "5": 1
+   },
+   "kalman_capture": {
+    "1": 0.895,
+    "2": 0.915,
+    "3": 0.895,
+    "4": 0.62,
+    "5": 0.7
+   }
+  },
+  {
+   "levels": {
+    "1": 6,
+    "2": 6,
+    "3": 6,
+    "4": 1,
+    "5": 1
+   },
+   "kalman_capture": {
+    "1": 0.805,
+    "2": 0.79,
+    "3": 0.745,
+    "4": 0.615,
+    "5": 0.71
+   }
+  },
+  {
+   "levels": {
+    "1": 7,
+    "2": 6,
+    "3": 6,
+    "4": 1,
+    "5": 1
+   },
+   "kalman_capture": {
+    "1": 0.75,
+    "2": 0.745,
+    "3": 0.78,
+    "4": 0.62,
+    "5": 0.7
+   }
+  }
+ ],
+ "levels": {
+  "1": 7,
+  "2": 6,
+  "3": 6,
+  "4": 1,
+  "5": 1
+ }
+}

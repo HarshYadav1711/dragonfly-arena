@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from arena import DT, PREY_SPEED
+from arena import PREY_SPEED
 
 UNITS = 16
 PREFERRED = np.array([(math.cos(a), math.sin(a)) for a in (math.tau * k / UNITS for k in range(UNITS))])
@@ -24,7 +24,7 @@ class DirectionUnits:
             return
         self.history = [*self.history, position][-(self.p["lag"] + 1) :]
         if len(self.history) > 1:
-            steps = (len(self.history) - 1) * PREY_SPEED * DT
+            steps = (len(self.history) - 1) * PREY_SPEED * self.p["dt"]
             velocity = np.subtract(position, self.history[0]) / steps  # 1 = prey speed
             drive = np.maximum(PREFERRED @ velocity, 0)  # half-wave rectified cosine tuning
             self.rates += (1 - self.p["unit_decay"]) * (drive - self.rates)

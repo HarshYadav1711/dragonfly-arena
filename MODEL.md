@@ -54,6 +54,8 @@ What the papers report, and how much of each was read for this file.
 
 ## Development-seed ablations
 
+These are [SPEC v1](SPEC-v1.md) numbers. At 2 Hz (`period=10`) the controller's time step is 0.5 s.
+
 Seeds 0-199, which are also the tuning seeds, so optimistic. `python tune_dragonfly.py --report` reproduces them.
 
 | Scenario | full | no gain | no wta | no units | no gaze | all off | Kalman |

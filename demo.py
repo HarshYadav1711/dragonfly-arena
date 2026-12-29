@@ -8,10 +8,12 @@ import argparse
 import math
 import re
 import threading
+import time
 from pathlib import Path
 
 import pygame
 
+import gate
 from arena import CAPTURE_RADIUS, DT, SCENARIOS, SIZE as WORLD, Arena
 from baselines import KalmanAgent
 from dragonfly import PARTS, DragonflyAgent
@@ -22,6 +24,7 @@ from run import agent_seed
 ROOT = Path(__file__).parent
 WIDTH, HEIGHT = 1564, 940
 ABLATIONS = ("full", *(f"no {part}" for part in PARTS), "all off")
+PART_NAMES = {"gain": "gain map", "wta": "winner-takes-all", "units": "direction units", "gaze": "gaze steering"}
 
 # Theme: every colour and font of the screen is here.
 BG, CARD, ARENA_BG, LINE = (13, 15, 20), (22, 26, 34), (10, 12, 16), (44, 50, 64)
@@ -39,7 +42,8 @@ def latest_report(results=ROOT / "results"):
         return None
     text = reports[-1].read_text(encoding="utf-8")
     out = {"folder": reports[-1].parent.name, "test": text.startswith("# TEST-SEED"),
-           "groups": {}, "verdicts": {}, "losses": 0}
+           "v2": "SPEC v2 world" in text,
+           "groups": {}, "verdicts": {}, "helps": {}, "losses": 0}
     section = None
     for line in text.splitlines():
         if line.startswith("## "):
@@ -54,9 +58,27 @@ def latest_report(results=ROOT / "results"):
             out["groups"][section][1][cells[0]] = cells[1:]
         elif section and section.startswith("## Verdict") and line[:3] in ("| 1", "| 2", "| 3", "| 4", "| 5"):
             out["verdicts"][int(cells[0][0])] = (cells[1], cells[2])
+        elif section == "## Ablations" and line.startswith("| no "):
+            lows = [re.search(r"\[([+-][\d.]+)", c) for c in cells[1:]]
+            out["helps"][cells[0][3:]] = [s for s, low in enumerate(lows, 1) if low and float(low[1]) > 0]
         elif section == "## Where we lose" and line.startswith("- "):
             out["losses"] += 1
     return out
+
+
+def benefit_lines(report):
+    """What the report's ablations say about each part the screen draws."""
+    helps = report["helps"] if report else {}
+    if not helps:
+        return ["No ablation results found: no part has a measured benefit."]
+    seeds = "test seeds" if report["test"] else "development seeds"
+    if not report["v2"]:
+        seeds = f"v1 {seeds}"
+    none = [PART_NAMES.get(part, part) for part, where in helps.items() if not where]
+    some = [f"{PART_NAMES.get(part, part)} only in {', '.join(f'S{s}' for s in where)}"
+            for part, where in helps.items() if where]
+    return [f"No measured capture benefit: {', '.join(none) or 'none'}.",
+            f"Benefit on {seeds}: {'; '.join(some) or 'none'}."]
 
 
 class Panel:
@@ -66,6 +88,7 @@ class Panel:
         self.kind, self.agent = kind, agent
         self.arena = Arena(scenario, seed)
         self.held, self.reply, self.late = 0.0, 0.0, 0
+        self.realtime, self.started, self.wait = False, 0.0, 0  # wait: whole steps the reply took
         self.thread, self.error, self.recorded = None, None, False
         self.asked = False  # one act() per step, however long the screen waits for the LLM
         if agent:
@@ -79,11 +102,12 @@ class Panel:
     def replayed(self):
         return any(r["cached"] for r in getattr(self.agent, "records", ()))
 
-    def request(self):
+    def request(self, realtime=False):
         """Ask for this step's action, in a thread when it means calling the model."""
         if self.arena.done or self.error or self.asked:
             return
-        self.asked = True
+        self.asked, self.realtime = True, realtime
+        self.started, self.wait = time.perf_counter(), 0
         if isinstance(self.agent, LLMAgent) and self.agent.step >= self.agent.next_query:
             self.thread = threading.Thread(target=self._act, args=(self.arena.obs,), daemon=True)
             self.thread.start()
@@ -93,6 +117,8 @@ class Panel:
     def _act(self, obs):
         try:
             self.reply = self.agent.act(obs)
+            if self.realtime:  # as run.py: whole steps, rounded down
+                self.wait = int((time.perf_counter() - self.started) / DT)
         except Exception as error:  # shown on the panel; the others keep running
             self.error = f"{type(error).__name__}: {error}"
 
@@ -100,7 +126,9 @@ class Panel:
         """One tick. While a reply is late the world moves on with the previous action."""
         if self.arena.done or self.error:
             return
-        if self.waiting:
+        if self.realtime and self.waiting:  # late only once this whole step has passed
+            self.thread.join(max(0.0, self.started + (self.late + 1) * DT - time.perf_counter()))
+        if self.waiting or self.late < self.wait:
             self.late += 1
         else:
             if self.late:
@@ -113,7 +141,7 @@ class Demo:
     def __init__(self, seed=0, scenario=1, provider=None, log_path=None):
         self.seed, self.scenario = seed, scenario
         self.ablation, self.realtime, self.replay = 0, False, False
-        self.manual, self.kalman, self.paused = False, False, False
+        self.manual, self.kalman, self.paused = False, True, False
         self.board = {}  # (who, scenario, seed) -> (captured, seconds); this session only
         self.report = latest_report()
         self.provider, self.llm_error = provider, None
@@ -198,7 +226,7 @@ class Demo:
             self.panels[0].reply = turn
         else:
             for panel in self.panels:
-                panel.request()
+                panel.request(self.realtime)
             if not self.realtime and any(p.waiting for p in self.panels):
                 return  # turn-based: the world waits for the model
         for panel in self.panels:
@@ -230,7 +258,7 @@ class Demo:
         screen.fill(BG)
         self._header(screen)
         n = len(self.panels)
-        side = min(578, (WIDTH - 16 * (n + 1)) // n)
+        side = min(540, (WIDTH - 16 * (n + 1)) // n)
         left = (WIDTH - n * side - (n - 1) * 16) // 2
         for i, panel in enumerate(self.panels):
             self._panel(screen, panel, left + i * (side + 16), 64, side)
@@ -362,8 +390,8 @@ class Demo:
             self.badge(screen, "LLM NOT RUNNING", box.center, WARN)
         elif panel.agent is None:
             self.badge(screen, "loading the model...", box.center, DIM)
-        elif panel.agent.records and panel.agent.records[-1]["cached"]:
-            self.badge(screen, "REPLAY - reply read from the log", (box.centerx, box.top + 24), WARN)
+        elif panel.replayed:
+            self.badge(screen, "REPLAY - replies read from the log", (box.centerx, box.top + 24), WARN)
         if panel.waiting:
             text = "world moving, reply pending" if self.realtime else "PAUSED - waiting for the LLM"
             self.badge(screen, text, (box.centerx, box.bottom - 24), GAIN, 18)
@@ -380,20 +408,24 @@ class Demo:
                 activity = f"activity {winner.activity:.2f}   " if winner else ""
                 lines.append(f"target {seen}   {activity}gain at target {agent.map.value(agent.position):.2f}")
             lines.append("orange: boosted   blue: suppressed   pink: tracked target and its direction")
+            lines += benefit_lines(self.report)
         elif panel.kind == "llm":
             if panel.error:
                 lines.append(panel.error[:80])
             elif agent and agent.records:
                 r = agent.records[-1]
                 source = "from log" if r["cached"] else f"{r['latency_s']:.2f} s"
-                lines.append(f"last reply {str(r['reply'])[:24]!r}   {r['status']}   {source}")
+                lines.append(f"last reply {str(r['reply']).strip().rpartition(chr(10))[2][:24]!r}   {r['status']}   {source}")
                 lines.append(f"invalid {agent.invalid}   timeouts {agent.timeouts}   asked every 10 steps")
+            if agent and not gate.passed(agent.provider.info):
+                lines.append("Direction gate not passed: not a fair opponent.")
         elif panel.kind == "kalman":
             lines.append("white: observed dots   green: true prey   orange: decoys")
         else:
             lines.append("left / right arrows steer. You see only the dots until the end.")
         for i, line in enumerate(lines):
-            self.text(screen, line, (x, y + 19 * i), TEXT if i < 1 else DIM, 14)
+            colour = TEXT if i < 1 else WARN if line.startswith(("No ", "Benefit on", "Direction gate")) else DIM
+            self.text(screen, line, (x, y + 18 * i), colour, 14)
 
     def _card(self, screen, rect, title):
         pygame.draw.rect(screen, CARD, rect, border_radius=10)
@@ -421,7 +453,9 @@ class Demo:
             return
         self._card(screen, rect, f"Latest report: results/{report['folder']}")
         kind = "test seeds" if report["test"] else "DEVELOPMENT SEEDS: used for tuning, not a result"
-        self.text(screen, kind, (rect.right - 12, rect.y + 9), DIM if report["test"] else WARN,
+        if not report["v2"]:
+            kind = "OLD v1 WORLD, not the one on screen (development seeds)"
+        self.text(screen, kind, (rect.right - 12, rect.y + 9), DIM if report["test"] and report["v2"] else WARN,
                   bold=True, right=True)
         columns = [rect.x + 330 + 108 * i for i in range(5)]
         for s, cx in zip(SCENARIOS, columns):

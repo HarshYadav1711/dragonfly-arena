@@ -5,7 +5,7 @@ The map is a function evaluated where it is needed, not a stored grid.
 
 import math
 
-from arena import DT, PREY_SPEED, SIZE
+from arena import PREY_SPEED, SIZE
 
 
 class GainMap:
@@ -28,7 +28,7 @@ class GainMap:
             return None
         self.coasted += 1
         self.position = tuple(
-            min(SIZE, max(0.0, x + v * PREY_SPEED * DT)) for x, v in zip(self.position, self.direction)
+            min(SIZE, max(0.0, x + v * PREY_SPEED * self.p["dt"])) for x, v in zip(self.position, self.direction)
         )
         return self.position
 

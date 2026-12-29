@@ -1,4 +1,6 @@
-# dragonfly-arena spec
+# dragonfly-arena spec, version 2
+
+Version 1 is kept unchanged in [SPEC-v1.md](SPEC-v1.md), and its results stay as reported. **Version 2 was prompted by the version 1 results** (development seeds): most scenarios were at or near the ceiling, so they could not tell controllers apart, and every LLM reply turned the same way. Those results, including the dragonfly-inspired controller's, had been seen before version 2 was written. The difficulty of each scenario was then chosen with the Kalman baseline alone ([Difficulty](#difficulty)). No test seed had been run.
 
 A 2D hunting game. One hunter, one true prey. Controllers see only noisy, unlabeled dots and steer by turning.
 
@@ -15,7 +17,8 @@ A 2D hunting game. One hunter, one true prey. Controllers see only noisy, unlabe
 | Prey max turn rate | 3 rad/s |
 | Capture radius | 2 units, centre to centre, hunter to true prey |
 | Flee radius | 15 units |
-| Observation noise | Gaussian, standard deviation 1.0 unit per axis, independent per dot and step |
+| Observation noise | Gaussian per axis, independent per dot and step; standard deviation set by the scenario's [difficulty](#difficulty) |
+| Dropouts and jinking | set by the scenario's [difficulty](#difficulty) |
 
 Heading is in radians, 0 along +x, counterclockwise positive.
 
@@ -26,6 +29,10 @@ Heading is in radians, 0 along +x, counterclockwise positive.
 **Capture.** The episode ends as a capture when the hunter is within the capture radius of the true prey after a step. Otherwise it ends as a miss at 400 steps.
 
 **Fleeing.** When the hunter is within the flee radius, the prey turns toward the direction directly away from the hunter, at up to its max turn rate. This replaces the scenario's own motion while it lasts. The prey uses the hunter's true position.
+
+**Jinking.** The direction it flees toward is off by an angle drawn uniformly from [-jink, jink] rad, redrawn every 10 steps (0.5 s).
+
+**Dropouts.** For each block of 10 steps, the prey and each decoy are independently missing from the observation with the dropout probability. False dots do not drop out.
 
 ## Observation
 
@@ -51,12 +58,28 @@ One number `turn` in [-1, 1]: the fraction of the hunter's max turn rate, positi
 | 5 | Similar moving dots | as 2 | 4 decoys |
 
 - **Obstacles** block both movement and sight. The prey dot is missing while the segment from hunter to prey crosses an obstacle.
-- **Decoys** have the prey's speed, motion rule, bounce and noise, but **do not flee**. Reaction to the hunter is the only cue that separates the prey from a decoy. Touching a decoy or a false dot does nothing.
+- **Decoys** have the prey's speed, motion rule, bounce and noise, but **do not flee**. Touching a decoy or a false dot does nothing. A controller therefore has two cues that separate the prey from a decoy: the prey reacts to the hunter, and a dot the hunter reaches without ending the episode is not the prey.
+
+## Difficulty
+
+A fixed ladder of 11 levels, k = 0 to 10: noise standard deviation 1.0 + 0.5k units, dropout probability 0.07k, jink 0.25k rad. Level 0 is the version 1 world and reproduces its episodes exactly. Speeds do not change, because controllers know them and are not told the scenario.
+
+| Scenario | Level | Noise SD | Dropout | Jink (rad) | Kalman capture, seeds 0-199, retuned for this choice |
+|---|---|---|---|---|---|
+| 1 Straight prey | 7 | 4.5 | 0.49 | 1.75 | 75.0% |
+| 2 Turning prey | 6 | 4.0 | 0.42 | 1.50 | 74.5% |
+| 3 Hidden behind obstacles | 6 | 4.0 | 0.42 | 1.50 | 78.0% |
+| 4 False dots | 1 | 1.5 | 0.07 | 0.25 | 62.0% |
+| 5 Similar moving dots | 1 | 1.5 | 0.07 | 0.25 | 70.0% |
+
+**Rule, fixed before the first calibration run** (`calibrate.py`, record in `calibration.json`): a scenario takes the first level at which Kalman captures at most 80% of development seeds, screened with its version 1 parameters. Kalman is then retuned on the chosen levels, and any scenario still above 80% moves up one level until none is. A level below 40% would be reported, not adjusted; none was. The retuned parameters were thrown away. The calibration does not load the dragonfly-inspired controller.
+
+**Limits.** The choice was not blind: the version 1 results were known. The Kalman baseline watches for fleeing and the dragonfly-inspired controller does not, so a harder, jinking prey may affect the two differently.
 
 ## Seeds and pairing
 
 - Development seeds: 0-199. Test seeds: 10000-10999.
-- A seed and scenario fix the starting layout, obstacles and every random draw. Layout, motion and noise use separate random streams, and the number of draws per step never depends on what the hunter does.
+- A seed and scenario fix the starting layout, obstacles and every random draw. Layout, motion, noise, dropouts and jinking use separate random streams, and the number of draws per step never depends on what the hunter does.
 - **Pairing** means the same seed and scenario, so the same start and random draws. Because the prey flees, trajectories differ between controllers once the hunter gets close.
 
 ## Controllers
@@ -68,13 +91,30 @@ One number `turn` in [-1, 1]: the fraction of the hunter's max turn rate, positi
 | Pure pursuit | turns toward the nearest dot; holds 0 when there is none | all 1000 |
 | LLM | local model (Ollama), prompted with the observation | 10000-10199 |
 
-The dragonfly-inspired controller and the Kalman baseline get the same tuning budget on development seeds, and both budgets are reported.
+Every tuned controller (dragonfly-inspired, Kalman, proportional navigation, simple chase) is retuned on version 2 development seeds with the same budget: 300 random trials screened on seeds 0-49, the best 20 re-run on seeds 0-199. Budgets are reported. Pure pursuit has no parameters.
 
-**LLM protocol.** The model is queried every 10 steps (2 Hz) and the turn value is held in between. During evaluation the simulation pauses while the model answers, so the LLM is not penalised for latency; wall-clock latency is reported next to its results. An unparseable reply keeps the previous value (0 at the start) and is counted and reported. The model name, version and prompt are recorded with the results. LLM comparisons are paired on seeds 10000-10199 only.
+**2 Hz table.** A second table holds every controller to the LLM's rate: it observes and acts every 10 steps and holds the turn in between. Each tuned controller is retuned for this rate with the same budget. Ranges that count calls, per-call distances and proportional gains are rescaled; the rule and ranges are in `tune.py` and `tune_dragonfly.py`. This table is secondary: the success criterion uses the 20 Hz controllers.
+
+**Direction gate.** The LLM enters no comparison until it turns the right way on at least 32 of 40 fixed states (`gate.py`): one noiseless unlabeled dot, 30 to 150 degrees left (20 states) or right (20) of the heading. A zero, invalid or late reply is wrong. Prompts and models are tried on a separate set of 40 practice states. `evaluate.py` refuses to run the LLM without a recorded pass for the same model, options and prompt. If nothing passes, the LLM is left out and reported as failing the gate.
+
+**LLM protocol.** The model is queried every 10 steps (2 Hz) and the turn value is held in between. During evaluation the simulation pauses while the model answers, so the LLM is not penalised for latency; wall-clock latency is reported next to its results. The model may reason first, in at most 200 tokens; only a last line of the form `ANSWER: <number>` is read. An unparseable reply keeps the previous value (0 at the start) and is counted and reported. The model name, version and prompt are recorded with the results. LLM comparisons are paired on seeds 10000-10199 only.
+
+**Hosted models (added 2026-12-29, beyond the approved plan).** The plan had one LLM, run locally with no paid calls. Two hosted free-tier models are now also put to the direction gate: `gemini-helium` (Gemini API, thinking level medium) and `groq:openai/gpt-oss-120b` (through a local FreeLLMAPI proxy, reasoning effort medium). No test seed had been run. Controllers, scenarios and tuned parameters are unchanged.
+
+- Same states, prompt and pass mark for both. The reply limit is 4096 tokens including thinking, not the 200 above. Sampling settings are left at the provider's defaults, so a run may not reproduce.
+- Every reply's served model is logged. A reply whose served model differs from the pinned one or is missing, a proxy fallback or cache hit, or any failed or late call stops the run; a late call is not scored as wrong. The served model is what the API or proxy reports.
+- A hosted model gets the 40 final states only after a practice pass, and once. A final run that stops part way counts as used.
+- LLM episodes for a model that passes need a separate decision.
+
+**Hosted gate results (2026-12-29).**
+
+- `groq:openai/gpt-oss-120b` passed: 40/40 on practice and 40/40 on the single final run (pass mark 32), no invalid replies, median latency 1.31 s and 1.49 s, every reply reported as served by `groq/openai/gpt-oss-120b` (`gate_result_freellmapi.json`). The gate shows only that it turns the right way toward one noiseless dot, not that it can catch prey.
+- **Its episodes were not run, because of the free limits.** The protocol needs up to 40,000 calls (1,000 episodes), about 68 million tokens. Groq's published 100 requests and 200,000 tokens a day (the page does not clearly say these are the free-plan figures) allow about 100 calls a day, so about 400 days. It therefore appears in no capture-rate comparison.
+- `gemini-helium` has no score: its one practice run stopped on the second call with HTTP 503 (high demand). The one reply received was served by `gemini-helium`. It was not rerun and never saw the final states.
 
 ## Success criteria
 
-Fixed before any code.
+Fixed before any code, and unchanged in version 2.
 
 For each scenario, over test seeds 10000-10999:
 
@@ -88,4 +128,4 @@ All five scenarios are reported, wins and losses alike. No pooled score replaces
 
 ## Live demo
 
-Two views of the same simulation: a pygame window and a browser page. Both show only what is being computed now. A recording, if ever shown, is labelled as a recording. While the simulation is paused waiting for the LLM, the view says so.
+One view: a pygame window (`demo.py`). A browser page is not built. The view shows only what is being computed now. A recording, if ever shown, is labelled as a recording. While the simulation is paused waiting for the LLM, the view says so.

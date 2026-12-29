@@ -5,11 +5,18 @@ import os
 import numpy as np
 import pytest
 
+import arena as world
 from controllers import RandomAgent
 from arena import Arena, Observation
 from run import run_episode
 
 SCENARIOS = (1, 2, 3, 4, 5)
+
+
+@pytest.fixture(autouse=True)
+def base_world(monkeypatch):
+    """The mechanics below are tested at level 0; the v2 levels have their own tests."""
+    monkeypatch.setattr(world, "V2", dict.fromkeys(SCENARIOS, 0))
 
 
 def place(arena, hunter, heading, prey, prey_heading=0.0):
@@ -183,3 +190,51 @@ def test_false_dots_get_the_same_noise_as_the_prey():
     arena = Arena(4, seed=0)
     place(arena, hunter=(50, 50), heading=0.0, prey=(50, 80))
     assert any(not 0 <= v <= 100 for _ in range(500) for dot in arena.observe().dots for v in dot)
+
+
+def test_hard_levels_draw_the_same_numbers_whatever_the_hunter_does():
+    a, b = Arena(5, seed=3, level=10), Arena(5, seed=3, level=10)
+    for _ in range(100):
+        a.step(1.0)
+        b.step(-1.0)
+        np.testing.assert_array_equal(a.pos[1:], b.pos[1:])
+        np.testing.assert_array_equal(a._hidden, b._hidden)
+        assert a._offset == b._offset
+
+
+def test_dropouts_hide_dots_for_whole_blocks():
+    arena = Arena(1, seed=0, level=10)  # 70% dropout
+    seen = []
+    for _ in range(400):
+        place(arena, hunter=(5, 5), heading=0.0, prey=(80, 80))
+        arena.step(0.0)
+        seen.append(len(arena.obs.dots))
+    blocks = [set(seen[i:i + 10]) for i in range(9, 390, 10)]  # seen[9] is the state at t=10
+    assert all(len(b) == 1 for b in blocks) and 0.55 < 1 - np.mean(seen) < 0.85
+
+
+def test_a_fleeing_prey_jinks_only_above_level_0():
+    for level, straight in ((0, True), (10, False)):
+        arena = Arena(1, seed=0, level=level)
+        place(arena, hunter=(40, 50), heading=math.pi, prey=(50, 50), prey_heading=0.0)
+        arena.step(0.0)
+        assert bool(arena.dirs[0] == 0.0) is straight
+
+
+def test_level_0_reproduces_the_committed_v1_episodes():
+    import evaluate
+
+    rows = evaluate.load(evaluate.ROOT / "results/20261228-083511/episodes.csv")
+    sample = [r for r in rows if r["agent"] != "llm" and r["seed"] == 0]
+    for r in sample:
+        row = evaluate.episode(r["agent"], evaluate.make_agent(r["agent"]), r["scenario"], r["seed"])
+        assert (row["captured"], row["steps"]) == (r["captured"], r["steps"]), r
+
+
+def test_v2_levels_match_calibration():
+    import json
+    from pathlib import Path
+
+    saved = json.loads(Path(__file__).with_name("calibration.json").read_text())
+    source = Path(__file__).with_name("arena.py").read_text()
+    assert "V2 = {%s}" % ", ".join(f"{s}: {k}" for s, k in saved["levels"].items()) in source

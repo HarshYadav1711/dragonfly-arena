@@ -13,6 +13,13 @@ PREY_SPEED, PREY_TURN = 10.5, 3.0
 CAPTURE_RADIUS, FLEE_RADIUS = 2.0, 15.0
 START_DISTANCE = 30.0
 NOISE_SD = 1.0
+BLOCK = 10  # steps: how long one dropout or jink lasts
+
+# SPEC v2 difficulty ladder, fixed before any calibration run. Level 0 is the SPEC v1 world.
+LEVELS = tuple(
+    dict(noise_sd=NOISE_SD + 0.5 * k, dropout=round(0.07 * k, 2), jink=0.25 * k) for k in range(11)
+)
+V2 = {1: 7, 2: 6, 3: 6, 4: 1, 5: 1}  # scenario -> level, from calibration.json
 SCENARIOS = {
     1: "Straight prey",
     2: "Turning prey",
@@ -35,13 +42,17 @@ class Observation:
 class Arena:
     """pos[0] / dirs[0] is the true prey; any further rows are decoys."""
 
-    def __init__(self, scenario, seed):
+    def __init__(self, scenario, seed, level=None):
         if scenario not in SCENARIOS:
             raise ValueError(f"unknown scenario {scenario}")
         self.scenario, self.seed = scenario, seed
         layout, self._motion, self._noise = (
             np.random.default_rng([seed, scenario, stream]) for stream in range(3)
         )
+        # Streams of their own, so level 0 reproduces v1. 3 is taken by run.agent_seed.
+        self._drop, self._jink = (np.random.default_rng([seed, scenario, stream]) for stream in (4, 5))
+        self.level = V2[scenario] if level is None else level
+        self.world = LEVELS[self.level]
 
         self.obstacles = []
         while scenario == 3 and len(self.obstacles) < 5:
@@ -58,6 +69,9 @@ class Arena:
         self.dirs = layout.uniform(-math.pi, math.pi, n)
         self._rates = np.zeros(n)
         self._timers = np.zeros(n)  # steps until the next turn-rate redraw
+
+        self._hidden = np.zeros(n, bool)
+        self._offset = 0.0
 
         self.t = 0
         self.captured = False
@@ -91,8 +105,11 @@ class Arena:
             self._timers[redraw] = durations[redraw] / DT
             self._timers -= 1
         turns = self._rates * DT
+        jink = self._jink.uniform(-1, 1)
+        if self.t % BLOCK == 0:
+            self._offset = jink * self.world["jink"]
         if math.hypot(*away) <= FLEE_RADIUS:
-            error = math.remainder(math.atan2(away[1], away[0]) - self.dirs[0], math.tau)
+            error = math.remainder(math.atan2(away[1], away[0]) + self._offset - self.dirs[0], math.tau)
             turns[0] = max(-PREY_TURN * DT, min(PREY_TURN * DT, error))
         self.dirs += turns
 
@@ -143,10 +160,15 @@ class Arena:
         """Draw a fresh noisy observation. Advances the noise stream."""
         n = len(self.pos)
         n_false = 10 if self.scenario == 4 else 0
-        noisy = self.pos + self._noise.normal(0, NOISE_SD, (n, 2))
-        false = self._noise.uniform(0, SIZE, (n_false, 2)) + self._noise.normal(0, NOISE_SD, (n_false, 2))
+        sd = self.world["noise_sd"]
+        noisy = self.pos + self._noise.normal(0, sd, (n, 2))
+        false = self._noise.uniform(0, SIZE, (n_false, 2)) + self._noise.normal(0, sd, (n_false, 2))
+        drop = self._drop.random(n)  # prey and decoys alike
+        if self.t % BLOCK == 0:
+            self._hidden = drop < self.world["dropout"]
         keys = self._noise.random(n + n_false)  # fixed count, even when dots are hidden
-        dots = [(keys[i], noisy[i]) for i in range(n) if not self._occluded(self.pos[i])]
+        dots = [(keys[i], noisy[i]) for i in range(n)
+                if not (self._hidden[i] or self._occluded(self.pos[i]))]
         dots += list(zip(keys[n:], false))
         dots.sort(key=lambda kv: kv[0])
         return Observation(

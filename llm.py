@@ -2,6 +2,8 @@
 
 python llm.py [--scenario N] [--seed S] [--realtime]   one episode with real calls to local Ollama
 
+gate.py can also use two hosted providers, whose keys come from .env.
+
 Every request and reply goes to runs/llm_log.jsonl, which is also the cache.
 """
 
@@ -11,6 +13,7 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from pathlib import Path
@@ -23,16 +26,35 @@ LOG = Path(__file__).with_name("runs") / "llm_log.jsonl"
 MODEL = "llama3.2:3b"
 PERIOD = 10  # steps between queries (2 Hz), per SPEC.md
 HISTORY = 3  # earlier queries shown in the prompt
+DOTENV = Path(__file__).with_name(".env")
+MAX_REPLY = 4096  # hosted models, thinking included
 
 SYSTEM_PROMPT = """\
 You steer a hunter in a 2D game. Catch the one true prey: get within 2 units of it before 20 s are over.
 The arena is 100 x 100 units, origin bottom-left, y up, with solid walls.
 Heading is in radians, 0 along +x, counterclockwise positive.
-Your speed is 15 units/s and your maximum turn rate is 4 rad/s. The prey's speed is 10.5 units/s and its maximum turn rate is 3 rad/s. The prey turns away from you when you are close.
-You see dots with position noise of about 1 unit, in random order, without labels. Some dots may not be the prey, and the prey may be missing.
-Reply with one number from -1 to 1 and nothing else: the fraction of your maximum turn rate to hold until your next reply. Positive turns counterclockwise (left), negative clockwise (right), 0 goes straight."""
+Your speed is 15 units/s and your maximum turn rate is 4 rad/s. The prey's speed is 10.5 units/s and its maximum turn rate is 3 rad/s. The prey turns away from you, unevenly, when you are close.
+You see dots with position noise, in random order, without labels. Some dots may not be the prey, and the prey may be missing.
+Your answer is one number from -1 to 1: the fraction of your maximum turn rate to hold until your next reply. Positive turns counterclockwise (left), negative clockwise (right), 0 goes straight.
 
-NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)")
+Always reply with exactly these three lines and nothing before them. Only the ANSWER line is read, but write the two lines above it first.
+direction = atan2(dot_y - my_y, dot_x - my_x) = <radians>
+difference = direction - heading = <radians, brought into -3.14 to 3.14>
+ANSWER: <number>
+
+A positive difference means the dot is to your left, so the answer is positive. A negative difference means it is to your right, so the answer is negative.
+
+Example: me 50.0 50.0 heading 0.00 dots (60.0,65.0)
+direction = atan2(15.0, 10.0) = 0.98
+difference = 0.98 - 0.00 = 0.98
+ANSWER: 0.8
+
+Example: me 30.0 70.0 heading 1.57 dots (50.0,72.0)
+direction = atan2(2.0, 20.0) = 0.10
+difference = 0.10 - 1.57 = -1.47
+ANSWER: -1"""
+
+ANSWER = re.compile(r"ANSWER:\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))")
 
 
 class CallCapReached(RuntimeError):
@@ -48,7 +70,7 @@ class Provider(Protocol):
 
 class OllamaProvider:
     HOST = "http://127.0.0.1:11434"
-    OPTIONS = {"temperature": 0, "seed": 0, "num_predict": 16}
+    OPTIONS = {"temperature": 0, "seed": 0, "num_predict": 200}
 
     def __init__(self, model=MODEL, timeout=60.0):
         self.model, self.timeout = model, timeout
@@ -58,10 +80,13 @@ class OllamaProvider:
             raise ValueError(f"model {model} is not installed in Ollama")
         self.info = {"provider": "ollama", "model": model, "digest": digests[model],
                      "options": self.OPTIONS}
+        # qwen3 would otherwise spend the whole reply limit on hidden reasoning
+        self.extra = {"think": False} if model.startswith("qwen3") else {}
+        self.info.update(self.extra)
 
     def _chat(self, messages, timeout):
         body = {"model": self.model, "messages": messages, "stream": False,
-                "options": self.OPTIONS, "keep_alive": "10m"}
+                "options": self.OPTIONS, "keep_alive": "10m", **getattr(self, "extra", {})}
         request = urllib.request.Request(
             f"{self.HOST}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
         )
@@ -83,12 +108,109 @@ class OllamaProvider:
         return response["message"]["content"]
 
 
+class ProviderError(RuntimeError):
+    """A hosted call that failed, or whose serving model is not provably the pinned one. Stops the run."""
+
+
+def env(name):
+    """One NAME=value from .env."""
+    for line in DOTENV.read_text(encoding="utf-8-sig").splitlines():
+        key, equals, value = line.partition("=")
+        if equals and key.strip() == name:
+            return value.strip().strip("\"'")
+    raise ValueError(f"{name} is not set in .env")
+
+
+class HostedProvider:
+    served = None  # what the last reply says served it
+    timeout = 120.0
+
+    def warmup(self):
+        pass  # nothing to load, and no call to spend
+
+    def _post(self, url, headers, body):
+        self.served = None
+        request = urllib.request.Request(url, json.dumps(body).encode(),
+                                         {"Content-Type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return json.load(response), response.headers
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode(errors="replace")
+            raise ProviderError(self._scrub(f"HTTP {error.code}: {detail[:500]}")) from None
+        except (OSError, ValueError) as error:  # timeout, refused, not JSON
+            raise ProviderError(self._scrub(f"no usable reply: {error}")) from None
+
+    def _scrub(self, text):
+        return text.replace(self._key, "<key>")
+
+
+class GeminiProvider(HostedProvider):
+    """Gemini through the Interactions API."""
+
+    URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    pace = 15.0  # seconds between gate calls; its free limits are only shown in AI Studio
+
+    def __init__(self, model="gemini-helium"):
+        self.model, self._key = model, env("GEMINI_API_KEY")
+        self.info = {"provider": "gemini", "model": model, "thinking_level": "medium",
+                     "max_output_tokens": MAX_REPLY}
+
+    def complete(self, messages):
+        system, user = (m["content"] for m in messages)
+        data, _ = self._post(self.URL, {"x-goog-api-key": self._key}, {
+            "model": self.model, "system_instruction": system, "input": user, "store": False,
+            "generation_config": {k: self.info[k] for k in ("thinking_level", "max_output_tokens")}})
+        self.served = data.get("model")
+        if self.served != self.model:
+            raise ProviderError(f"pinned {self.model}, served {self.served or 'unknown'}")
+        if data.get("status") not in ("completed", "incomplete"):
+            raise ProviderError(f"reply status {data.get('status')}")
+        usage = data.get("usage", {})
+        self.usage = (usage.get("total_input_tokens", 0),
+                      usage.get("total_output_tokens", 0) + usage.get("total_thought_tokens", 0))
+        return "".join(part.get("text", "") for step in data.get("steps", [])
+                       if step.get("type") == "model_output" for part in step.get("content", []))
+
+
+class FreeLLMProvider(HostedProvider):
+    """One pinned platform:model through a local FreeLLMAPI, which must not fall back."""
+
+    pace = 36.0  # 8000 tokens/min on Groq, if the whole reply limit counts against it
+
+    def __init__(self, model="groq:openai/gpt-oss-120b"):
+        base = env("FREELLMAPI_BASE_URL").rstrip("/")
+        if urllib.parse.urlsplit(base).hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("FREELLMAPI_BASE_URL must point to this machine")
+        self.url = base.removesuffix("/v1") + "/v1/chat/completions"
+        self.model, self._key = model, env("FREELLMAPI_KEY")
+        self.info = {"provider": "freellmapi", "model": model, "reasoning_effort": "medium",
+                     "max_tokens": MAX_REPLY}
+
+    def complete(self, messages):
+        data, headers = self._post(self.url, {"Authorization": f"Bearer {self._key}"}, {
+            "model": self.model, "messages": messages, "stream": False,
+            "reasoning_effort": self.info["reasoning_effort"], "max_tokens": self.info["max_tokens"]})
+        platform, _, model = self.model.partition(":")
+        self.served = headers.get("X-Routed-Via")
+        if self.served != f"{platform}/{model}" or data.get("model") != model:
+            raise ProviderError(f"pinned {self.model}, served {self.served or 'unknown'} "
+                                f"(model field: {data.get('model')})")
+        if headers.get("X-Fallback-Attempts"):
+            raise ProviderError(f"the proxy fell back {headers.get('X-Fallback-Attempts')} time(s)")
+        if headers.get("X-FreeLLM-Cache") not in (None, "OFF", "MISS"):
+            raise ProviderError("the proxy answered from its cache")
+        usage = data.get("usage", {})
+        self.usage = (usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
+        return data["choices"][0]["message"].get("content") or ""
+
+
 def parse(reply):
-    """A bare number in [-1, 1], else None. Only surrounding whitespace is ignored."""
-    text = reply.strip()
-    if not NUMBER.fullmatch(text):
+    """The number in [-1, 1] on a closing "ANSWER: <number>" line, else None."""
+    match = ANSWER.fullmatch(reply.strip().rpartition("\n")[2].strip())
+    if not match:
         return None
-    value = float(text)
+    value = float(match[1])
     return value if -1 <= value <= 1 else None
 
 
@@ -112,9 +234,15 @@ class LLMAgent:
         if self.log_path.exists():
             for line in self.log_path.read_text(encoding="utf-8").splitlines():
                 record = json.loads(line)
-                if record["status"] != "timeout":
+                if record["reply"] is not None:
                     self.cache[record["key"]] = record["reply"]
         self.reset(0)
+
+    def _log(self, record):
+        self.records.append(record)
+        self.log_path.parent.mkdir(exist_ok=True)
+        with self.log_path.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(record) + "\n")
 
     def reset(self, seed):
         self.step = self.next_query = 0
@@ -158,6 +286,11 @@ class LLMAgent:
                 tokens = getattr(self.provider, "usage", tokens)
             except TimeoutError:
                 reply = None
+            except ProviderError as error:
+                self._log({"key": key, "t": self.step * DT, "request": request, "reply": None,
+                           "status": "error", "error": str(error),
+                           "served": getattr(self.provider, "served", None)})
+                raise
             latency = time.perf_counter() - start
 
         value = None if reply is None else parse(reply)
@@ -175,10 +308,9 @@ class LLMAgent:
         record = {"key": key, "t": self.step * DT, "request": request, "reply": reply, "status": status,
                   "cached": cached, "latency_s": round(latency, 3), "turn": self.turn,
                   "tokens": tokens}
-        self.records.append(record)
-        self.log_path.parent.mkdir(exist_ok=True)
-        with self.log_path.open("a", encoding="utf-8") as log:
-            log.write(json.dumps(record) + "\n")
+        if not cached and hasattr(self.provider, "served"):
+            record["served"] = self.provider.served
+        self._log(record)
         self.history.append(f"{now}: {_describe(observation)} -> turned {self.turn:.2f}")
 
 
