@@ -91,7 +91,7 @@ A fixed ladder of 11 levels, k = 0 to 10: noise standard deviation 1.0 + 0.5k un
 | Pure pursuit | turns toward the nearest dot; holds 0 when there is none | all 1000 |
 | LLM | local model (Ollama), prompted with the observation | 10000-10199 |
 
-Every tuned controller (dragonfly-inspired, Kalman, proportional navigation, simple chase) is retuned on version 2 development seeds with the same budget: 300 random trials screened on seeds 0-49, the best 20 re-run on seeds 0-199. Budgets are reported. Pure pursuit has no parameters.
+Every tuned controller (dragonfly-inspired, Kalman, proportional navigation, simple chase) is retuned on version 2 development seeds with the same budget: 300 random trials (900 in the [second, final round](#second-tuning-round)) screened on seeds 0-49, the best 20 re-run on seeds 0-199. Budgets are reported. Pure pursuit has no parameters.
 
 **Search ranges widened for version 2 (2026-12-29).** Made before any version 2 retuning results existed. The only version 2 capture rates seen until then were the calibration's (Kalman). The version 1 ranges were set for noise SD 1.0 and no dropouts, so every range of every tuned controller was checked against the hardest version 2 levels (noise SD 4.5, dropout 0.49), with one standard per kind of parameter:
 
@@ -112,6 +112,29 @@ All other ranges are unchanged. The tracker's `gate` is measured in units of its
 The dragonfly-inspired search also gained `prime_sd` (selection's tolerance around the predicted path, fixed at 1.5 in version 1): 0.5-8 at 20 Hz, 0.5-20 at 2 Hz. It is inside the same 300 trials.
 
 **Limit:** the difficulty levels were calibrated with Kalman's `r` capped at 2.0. The levels are not changed, so the retuned Kalman may capture more than 80% in some scenarios.
+
+### Second tuning round
+
+**Decided on 2026-12-30, after seeing the first version 2 results**, including every controller's development-seed capture rates and the dragonfly-inspired controller's differences from the baselines. No test seed had been run. The first round (300 trials) and its results are at commit `6f26f01`. **The second round is the final tuning round:** no parameter, range or budget changes after it, whatever it shows.
+
+Why: the first round's Kalman captured less in scenarios 1-3 (61%, 68.5%, 62%) than the parameters of the calibration's retune (75%, 74.5%, 78%), with a lower mean (70.7% against 71.9%), so 300 trials had not found its best; and eleven chosen values sat at the edge of their range.
+
+- **Budget:** 900 random trials per controller and rate, screened on seeds 0-49, the best 20 re-run on seeds 0-199. Same for all.
+- **Extra candidates:** each controller's version 1 and first-round version 2 best settings, and for Kalman the calibration's last retune (rebuilt and checked against `calibration.json`), are screened and always re-run on seeds 0-199 next to the 20 finalists. Version 1 never tuned at 2 Hz and the calibration was 20 Hz only, so 2 Hz has the first-round settings alone.
+- **Edges:** every chosen value within 5% of the edge of its range had that bound doubled (upper edge) or halved (lower edge), unless it is a natural limit. Natural limits: `lag` = 1 (the shortest possible) and `lead` = 0 (no interception lead).
+
+| Rate | Controller | Parameter | First round | Second round |
+|---|---|---|---|---|
+| 20 Hz | proportional navigation | `q` | 1-200 | 1-400 |
+| 20 Hz | proportional navigation | `stick` | 0-30 | 0-60 |
+| 20 Hz | proportional navigation | `gain` | 0.5-20 | 0.5-40 |
+| 20 Hz and 2 Hz | Kalman | `confirm` | 2-6 | 2-12 |
+| 2 Hz | simple chase | `grow` | 0-20 | 0-40 |
+| 2 Hz | proportional navigation | `gain` | 0.05-2 | 0.05-4 |
+| 2 Hz | dragonfly-inspired | `match_radius` | 2-25 | 1-25 |
+| 2 Hz | dragonfly-inspired | `window` | 4-8 | 4-16 |
+
+The 2 Hz proportional navigation search inherits the new `q` and `stick` ranges, as it inherits every range it does not override.
 
 **2 Hz table.** A second table holds every controller to the LLM's rate: it observes and acts every 10 steps and holds the turn in between. Each tuned controller is retuned for this rate with the same budget. Ranges that count calls, per-call distances and proportional gains are rescaled; the rule and ranges are in `tune.py` and `tune_dragonfly.py`. This table is secondary: the success criterion uses the 20 Hz controllers.
 

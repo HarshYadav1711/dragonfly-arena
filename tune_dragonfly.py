@@ -31,8 +31,8 @@ SPACE = {
 
 # At 2 Hz, by the same rule as tune.SPACES_2HZ. coast_steps, lag, window and max_miss count calls.
 SPACE_2HZ = {
-    "coast_steps": (0, 8, "int"), "match_radius": (2.0, 25.0, "float"), "offset": (0.0, 12.0, "float"),
-    "decay": (0.05, 0.9, "float"), "window": (4, 8, "int"), "max_miss": (1, 8, "int"),
+    "coast_steps": (0, 8, "int"), "match_radius": (1.0, 25.0, "float"), "offset": (0.0, 12.0, "float"),
+    "decay": (0.05, 0.9, "float"), "window": (4, 16, "int"), "max_miss": (1, 8, "int"),
     "lag": (1, 4, "int"), "unit_decay": (0.0, 0.6, "float"), "gain": (0.1, 2, "log"),
     "prime_sd": (0.5, 20.0, "log"),
 }
@@ -65,12 +65,14 @@ def summary(results):
     return out
 
 
-def search(pool, period=1):
+def search(pool, period=1, extra={}):
     rng = np.random.default_rng([SEARCH_SEED, 3])  # 0-2 are the baselines
     space = space_for(period)
     trials = [clip(DEFAULTS, space)] + [sample(rng, space) for _ in range(TRIALS - 1)]
+    trials += list(extra.values())
     screened = [score(summary(r)) for r in pool.map(evaluate, [(p, (), SCREEN_SEEDS, period) for p in trials])]
     top = sorted(range(TRIALS), key=screened.__getitem__, reverse=True)[:FINALISTS]
+    top += range(TRIALS, len(trials))
     full = [score(summary(r)) for r in pool.map(evaluate, [(trials[i], (), DEV_SEEDS, period) for i in top])]
     best = max(range(len(top)), key=full.__getitem__)
     (CONFIG if period == 1 else CONFIG_2HZ).write_text(json.dumps({
@@ -85,6 +87,9 @@ def search(pool, period=1):
             "episodes": 5 * (TRIALS * len(SCREEN_SEEDS) + FINALISTS * len(DEV_SEEDS)),
             "space": space,
             "best_trial": top[best],
+            "extra": {label: {"trial": TRIALS + n, "screen_capture_rate": round(screened[TRIALS + n][0], 4),
+                              "dev_capture_rate": round(full[top.index(TRIALS + n)][0], 4)}
+                      for n, label in enumerate(extra)},
             "finalists": [
                 {"trial": i, "screen_capture_rate": round(screened[i][0], 4), "dev_capture_rate": round(s[0], 4)}
                 for i, s in zip(top, full)

@@ -1,0 +1,254 @@
+{
+ "params": {
+  "boost": 0.0902,
+  "suppression": 0.4159,
+  "sigma": 11.031,
+  "offset": 0.6755,
+  "coast_steps": 79,
+  "range": 128.836,
+  "match_radius": 19.263,
+  "decay": 0.5977,
+  "priming": 0.2278,
+  "resist": 1.2677,
+  "window": 9,
+  "max_miss": 66,
+  "prime_sd": 1.0897,
+  "lag": 12,
+  "unit_decay": 0.526,
+  "gain": 8.5843,
+  "lead": 0.2805,
+  "gaze_alpha": 0.6694
+ },
+ "search": {
+  "method": "the baselines' procedure (tune.py): screen all trials, re-run the finalists on all dev seeds",
+  "search_seed": 0,
+  "trials": 900,
+  "screen_seeds": [
+   0,
+   49
+  ],
+  "finalists_count": 20,
+  "final_seeds": [
+   0,
+   199
+  ],
+  "episodes": 245000,
+  "space": {
+   "boost": [
+    0.0,
+    1.0,
+    "float"
+   ],
+   "suppression": [
+    0.0,
+    0.5,
+    "float"
+   ],
+   "sigma": [
+    1.5,
+    15,
+    "log"
+   ],
+   "offset": [
+    0.0,
+    4.0,
+    "float"
+   ],
+   "coast_steps": [
+    4,
+    80,
+    "int"
+   ],
+   "range": [
+    5,
+    200,
+    "log"
+   ],
+   "match_radius": [
+    2.0,
+    20.0,
+    "float"
+   ],
+   "decay": [
+    0.5,
+    0.98,
+    "float"
+   ],
+   "priming": [
+    0.0,
+    2.0,
+    "float"
+   ],
+   "resist": [
+    0.0,
+    1.5,
+    "float"
+   ],
+   "window": [
+    4,
+    16,
+    "int"
+   ],
+   "max_miss": [
+    5,
+    80,
+    "int"
+   ],
+   "prime_sd": [
+    0.5,
+    8.0,
+    "log"
+   ],
+   "lag": [
+    1,
+    16,
+    "int"
+   ],
+   "unit_decay": [
+    0.0,
+    0.95,
+    "float"
+   ],
+   "gain": [
+    1,
+    20,
+    "log"
+   ],
+   "lead": [
+    0.0,
+    1.2,
+    "float"
+   ],
+   "gaze_alpha": [
+    0.1,
+    1.0,
+    "float"
+   ]
+  },
+  "best_trial": 509,
+  "extra": {
+   "version 1": {
+    "trial": 900,
+    "screen_capture_rate": 0.68,
+    "dev_capture_rate": 0.661
+   },
+   "v2 round 1": {
+    "trial": 901,
+    "screen_capture_rate": 0.752,
+    "dev_capture_rate": 0.783
+   }
+  },
+  "finalists": [
+   {
+    "trial": 711,
+    "screen_capture_rate": 0.804,
+    "dev_capture_rate": 0.793
+   },
+   {
+    "trial": 836,
+    "screen_capture_rate": 0.804,
+    "dev_capture_rate": 0.792
+   },
+   {
+    "trial": 201,
+    "screen_capture_rate": 0.788,
+    "dev_capture_rate": 0.777
+   },
+   {
+    "trial": 788,
+    "screen_capture_rate": 0.784,
+    "dev_capture_rate": 0.77
+   },
+   {
+    "trial": 266,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.771
+   },
+   {
+    "trial": 567,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.777
+   },
+   {
+    "trial": 315,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.736
+   },
+   {
+    "trial": 509,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.796
+   },
+   {
+    "trial": 62,
+    "screen_capture_rate": 0.776,
+    "dev_capture_rate": 0.749
+   },
+   {
+    "trial": 407,
+    "screen_capture_rate": 0.772,
+    "dev_capture_rate": 0.765
+   },
+   {
+    "trial": 504,
+    "screen_capture_rate": 0.772,
+    "dev_capture_rate": 0.76
+   },
+   {
+    "trial": 131,
+    "screen_capture_rate": 0.768,
+    "dev_capture_rate": 0.752
+   },
+   {
+    "trial": 899,
+    "screen_capture_rate": 0.768,
+    "dev_capture_rate": 0.708
+   },
+   {
+    "trial": 273,
+    "screen_capture_rate": 0.768,
+    "dev_capture_rate": 0.739
+   },
+   {
+    "trial": 349,
+    "screen_capture_rate": 0.764,
+    "dev_capture_rate": 0.762
+   },
+   {
+    "trial": 852,
+    "screen_capture_rate": 0.764,
+    "dev_capture_rate": 0.776
+   },
+   {
+    "trial": 731,
+    "screen_capture_rate": 0.764,
+    "dev_capture_rate": 0.781
+   },
+   {
+    "trial": 153,
+    "screen_capture_rate": 0.764,
+    "dev_capture_rate": 0.781
+   },
+   {
+    "trial": 861,
+    "screen_capture_rate": 0.76,
+    "dev_capture_rate": 0.764
+   },
+   {
+    "trial": 82,
+    "screen_capture_rate": 0.76,
+    "dev_capture_rate": 0.74
+   },
+   {
+    "trial": 900,
+    "screen_capture_rate": 0.68,
+    "dev_capture_rate": 0.661
+   },
+   {
+    "trial": 901,
+    "screen_capture_rate": 0.752,
+    "dev_capture_rate": 0.783
+   }
+  ]
+ }
+}

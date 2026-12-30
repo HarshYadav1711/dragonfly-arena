@@ -1,9 +1,11 @@
-"""Retune every non-LLM controller on the SPEC v2 world, then report. Development seeds only.
+"""Second and final SPEC v2 tuning round, then the report. Development seeds only.
 
+python retune_v2.py --prepare  rebuild the calibration Kalman, score the earlier settings
 python retune_v2.py --sample   time a short sample and estimate the full run
-python retune_v2.py            full retune at 20 Hz and 2 Hz, then the report
+python retune_v2.py            tune at 20 Hz and 2 Hz, then the report; finished controllers are skipped
 
-Writes *_v2*.json parameter files and results/v2-dev-<timestamp>/. Version 1 files are not touched.
+Writes *_v2r2*.json parameter files and results/v2r2-dev-<timestamp>/. Earlier files are only read.
+The first round (300 trials, *_v2*.json) is at commit 6f26f01.
 """
 
 import argparse
@@ -26,9 +28,11 @@ import tune_dragonfly
 
 ROOT = Path(__file__).parent
 FILES = {  # rate: (baselines, dragonfly)
-    20: (ROOT / "baselines_v2.json", ROOT / "dragonfly" / "params_v2.json"),
-    2: (ROOT / "baselines_v2_2hz.json", ROOT / "dragonfly" / "params_v2_2hz.json"),
+    20: (ROOT / "baselines_v2r2.json", ROOT / "dragonfly" / "params_v2r2.json"),
+    2: (ROOT / "baselines_v2r2_2hz.json", ROOT / "dragonfly" / "params_v2r2_2hz.json"),
 }
+CALIBRATION = ROOT / "calibration_kalman.json"
+TRIALS = 900  # per controller and rate
 EDGE = 0.05  # of the range (log scale for "log"); ints must sit on the bound
 
 # At import, so that spawned worker processes load the v2 files too.
@@ -37,6 +41,98 @@ baselines.CONFIG_2HZ = tune.CONFIG_2HZ = FILES[2][0]
 dragonfly.CONFIG = tune_dragonfly.CONFIG = FILES[20][1]
 dragonfly.CONFIG_2HZ = tune_dragonfly.CONFIG_2HZ = FILES[2][1]
 evaluate.CONFIG_2HZ, evaluate.DRAGONFLY_2HZ = FILES[2]
+tune.TRIALS = tune_dragonfly.TRIALS = TRIALS
+NAMES = [*baselines.CONTROLLERS, "dragonfly"]
+
+
+def params_in(path, name=None):
+    data = json.loads(path.read_text())["params"]
+    return data if name is None else data[name]
+
+
+def extras(hz, name):
+    """Earlier best settings, added to the search as they are."""
+    suffix = "" if hz == 20 else "_2hz"
+    found = {}
+    if hz == 20:  # version 1 never tuned at 2 Hz
+        found["version 1"] = ({**dragonfly.DEFAULTS, **params_in(ROOT / "dragonfly" / "params.json")}
+                              if name == "dragonfly" else params_in(ROOT / "baselines.json", name))
+        found["version 1"].pop("dt", None)
+    found["v2 round 1"] = (params_in(ROOT / "dragonfly" / f"params_v2{suffix}.json") if name == "dragonfly"
+                           else params_in(ROOT / f"baselines_v2{suffix}.json", name))
+    if hz == 20 and name == "kalman" and CALIBRATION.exists():
+        found["calibration"] = json.loads(CALIBRATION.read_text())["params"]
+    return found
+
+
+def per_scenario(pool, hz, name, params):
+    period = tune.PERIODS[hz]
+    if name == "dragonfly":
+        results = tune_dragonfly.summary(pool.apply(tune_dragonfly.evaluate, [(params, (), tune.DEV_SEEDS, period)]))
+    else:
+        results = pool.apply(tune.evaluate, [(name, params, tune.DEV_SEEDS, period)])
+    return {str(s): rate for s, (rate, _) in results.items()}
+
+
+def rebuild_calibration(pool):
+    """Calibration's last Kalman retune: 300 trials with the ranges of its day. Kept only if it matches."""
+    space, trials = tune.SPACES["kalman"], tune.TRIALS
+    tune.SPACES["kalman"] = {**space, "r": (0.5, 2.0, "float"), "confirm": (2, 6, "int")}
+    tune.TRIALS = 300
+    try:
+        params, _ = tune.search(pool, "kalman")
+    finally:
+        tune.SPACES["kalman"], tune.TRIALS = space, trials
+    got = per_scenario(pool, 20, "kalman", params)
+    record = json.loads((ROOT / "calibration.json").read_text())["retune_rounds"][-1]["kalman_capture"]
+    if got != record:
+        sys.exit(f"calibration Kalman not recreated exactly: got {got}, recorded {record}")
+    CALIBRATION.write_text(json.dumps({"params": params, "capture_rate": got}, indent=1) + "\n")
+
+
+def prepare():
+    with Pool() as pool:
+        if not CALIBRATION.exists():
+            rebuild_calibration(pool)
+        for hz in FILES:
+            for name in NAMES:
+                for label, params in extras(hz, name).items():
+                    rates = per_scenario(pool, hz, name, params)
+                    print(f"{hz:>2} Hz {name:<10}{label:<12}" + " ".join(f"{r:6.1%}" for r in rates.values())
+                          + f"  mean {np.mean(list(rates.values())):.1%}", flush=True)
+
+
+def tune_all(pool, hz, period):
+    base, fly = FILES[hz]
+    for name in baselines.CONTROLLERS:
+        data = json.loads(base.read_text()) if base.exists() else {"params": {}, "search": {
+            "trials_per_controller": TRIALS, "screen_seeds": [0, 49], "finalists": tune.FINALISTS,
+            "final_seeds": [0, 199], "search_seed": tune.SEARCH_SEED, "spaces": {}, "results": {}}}
+        if name in data["params"]:
+            continue
+        data["params"][name], data["search"]["results"][name] = tune.search(pool, name, period, extras(hz, name))
+        data["search"]["spaces"][name] = tune.space_for(name, period)
+        base.write_text(json.dumps(data, indent=1) + "\n")  # after each, so a stopped run resumes
+    if not fly.exists():
+        tune_dragonfly.search(pool, period, extras(hz, "dragonfly"))
+
+
+def chosen_from():
+    """Which candidate each controller ended on, and what the earlier settings got."""
+    lines = ["## Earlier settings as candidates", "",
+             "Mean capture rate over the 5 scenarios, seeds 0-199.", "",
+             "| rate | controller | chosen | chosen mean | earlier settings |", "|---|---|---|---|---|"]
+    for hz, (base, fly) in FILES.items():
+        for name in NAMES:
+            log = (json.loads(fly.read_text())["search"] if name == "dragonfly"
+                   else json.loads(base.read_text())["search"]["results"][name])
+            best = log["best_trial"]
+            label = next((k for k, v in log["extra"].items() if v["trial"] == best), f"random trial {best}")
+            rate = next(f["dev_capture_rate"] for f in log["finalists"] if f["trial"] == best)
+            earlier = ", ".join(f"{k} {v['dev_capture_rate']:.1%}" for k, v in log["extra"].items())
+            lines.append(f"| {hz} Hz | {name} | {label} | {rate:.1%} | {earlier} |")
+    return lines
+
 
 
 def at_edge(value, low, high, kind):
@@ -113,26 +209,28 @@ def against(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sample", action="store_true", help="only time a short sample")
-    if parser.parse_args().sample:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", action="store_true", help="only rebuild and score the earlier settings")
+    mode.add_argument("--sample", action="store_true", help="only time a short sample")
+    args = parser.parse_args()
+    if args.sample:
         return sample()
-    if any(path.exists() for pair in FILES.values() for path in pair):
-        sys.exit("v2 parameter files already exist; move them away to retune")
+    if args.prepare:
+        return prepare()
+    if not CALIBRATION.exists():
+        sys.exit("run --prepare first")
 
     start = time.perf_counter()
-    for hz, period in tune.PERIODS.items():
-        print(f"== {hz} Hz baselines", flush=True)
-        sys.argv = ["tune.py", "--hz", str(hz)]
-        tune.main()
-        print(f"== {hz} Hz dragonfly-inspired ({(time.perf_counter() - start) / 60:.0f} min so far)", flush=True)
-        with Pool() as pool:
-            tune_dragonfly.search(pool, period)
+    with Pool() as pool:
+        for hz, period in tune.PERIODS.items():
+            print(f"== {hz} Hz ({(time.perf_counter() - start) / 60:.0f} min so far)", flush=True)
+            tune_all(pool, hz, period)
 
-    out = evaluate.RESULTS / f"v2-dev-{datetime.now():%Y%m%d-%H%M%S}"
+    out = evaluate.RESULTS / f"v2r2-dev-{datetime.now():%Y%m%d-%H%M%S}"
     evaluate.run(out, tune.DEV_SEEDS, range(0), os.cpu_count())
     found = edges()
     text = "\n".join([f"## Chosen values at the edge of the search range (within {EDGE:.0%})", "",
-                      *(found or ["- None."]), "", *against(out)])
+                      *(found or ["- None."]), "", *chosen_from(), "", *against(out)])
     (out / "SUMMARY.md").write_text(text + "\n", encoding="utf-8")
     print(text)
     print(f"done in {(time.perf_counter() - start) / 60:.0f} min: {out}")

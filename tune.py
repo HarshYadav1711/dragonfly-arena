@@ -31,8 +31,9 @@ TRACKER_SPACE = {
 }
 SPACES = {
     "chase": {"gate": (1, 20, "float"), "grow": (0.0, 2.0, "float"), "max_coast": (1, 80, "int"), "gain": (1, 20, "log")},
-    "pn": {**TRACKER_SPACE, "n": (0.0, 8.0, "float"), "gain": (0.5, 20, "log")},
-    "kalman": {**TRACKER_SPACE, "lead": (0.0, 1.2, "float"), "gain": (1, 20, "log")},
+    "pn": {**TRACKER_SPACE, "q": (1, 400, "log"), "stick": (0, 60, "float"),
+           "n": (0.0, 8.0, "float"), "gain": (0.5, 40, "log")},
+    "kalman": {**TRACKER_SPACE, "confirm": (2, 12, "int"), "lead": (0.0, 1.2, "float"), "gain": (1, 20, "log")},
 }
 
 
@@ -40,8 +41,8 @@ PERIODS = {20: 1, 2: 10}  # decisions per second -> steps between decisions
 
 # At 2 Hz: step counts are divided by 10, per-call distances widened, proportional gains divided by 10.
 SPACES_2HZ = {
-    "chase": {"gate": (1, 25, "float"), "grow": (0.0, 20.0, "float"), "max_coast": (1, 8, "int"), "gain": (0.1, 2, "log")},
-    "pn": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.05, 2, "log")},
+    "chase": {"gate": (1, 25, "float"), "grow": (0.0, 40.0, "float"), "max_coast": (1, 8, "int"), "gain": (0.1, 2, "log")},
+    "pn": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.05, 4, "log")},
     "kalman": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.1, 2, "log")},
 }
 
@@ -90,14 +91,17 @@ def score(results):
     return (float(np.mean(rates)), -float(np.mean(times)))
 
 
-def search(pool, name, period=1):
+def search(pool, name, period=1, extra={}):
+    """extra: {label: params} that skip the screen cut and always reach the finalists."""
     agent = CONTROLLERS[name]
     rng = np.random.default_rng([SEARCH_SEED, list(SPACES).index(name)])
     # Trial 0 is the hand-picked default, so tuning can never end below it on the screen seeds.
     space = space_for(name, period)
     trials = [clip(agent({}, period).p, space)] + [sample(rng, space) for _ in range(TRIALS - 1)]
+    trials += list(extra.values())
     screened = [score(r) for r in pool.map(evaluate, [(name, p, SCREEN_SEEDS, period) for p in trials])]
     top = sorted(range(TRIALS), key=screened.__getitem__, reverse=True)[:FINALISTS]
+    top += range(TRIALS, len(trials))
     full = pool.map(evaluate, [(name, trials[i], DEV_SEEDS, period) for i in top])
     best = max(range(len(top)), key=lambda k: score(full[k]))
     print(f"{name}: best trial {top[best]}, dev mean capture rate {score(full[best])[0]:.3f}")
@@ -105,7 +109,8 @@ def search(pool, name, period=1):
         {"trial": i, "screen_capture_rate": round(screened[i][0], 4), "dev_capture_rate": round(score(r)[0], 4)}
         for i, r in zip(top, full)
     ]
-    return trials[top[best]], {"best_trial": top[best], "finalists": finalists}
+    extras = {label: finalists[top.index(TRIALS + n)] for n, label in enumerate(extra)}
+    return trials[top[best]], {"best_trial": top[best], "finalists": finalists, "extra": extras}
 
 
 def report(pool, period=1):
