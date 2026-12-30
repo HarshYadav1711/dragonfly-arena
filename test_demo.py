@@ -120,3 +120,8 @@ def test_report_is_read(tmp_path):
     assert benefit_lines(report) == ["No measured capture benefit: gain map.",
                                      "Benefit on v1 development seeds: winner-takes-all only in S2."]
     assert latest_report(tmp_path / "none") is None
+    later = tmp_path / "v9-dev"  # a dev folder that sorts after the dated test run
+    later.mkdir()
+    (later / "REPORT.md").write_text("# DEVELOPMENT-SEED evaluation\n", encoding="utf-8")
+    (folder / "REPORT.md").write_text("# TEST-SEED evaluation\n", encoding="utf-8")
+    assert latest_report(tmp_path)["folder"] == folder.name

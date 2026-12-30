@@ -38,8 +38,9 @@ FONT = "segoeui,arial"
 
 
 def latest_report(results=ROOT / "results"):
-    """What the newest results/*/REPORT.md says, or None."""
-    reports = sorted(results.glob("*/REPORT.md"))
+    """What the newest results/*/REPORT.md says, a test-seed report before any dev one, or None."""
+    reports = sorted(results.glob("*/REPORT.md"), key=lambda path: (
+        path.read_text(encoding="utf-8").startswith("# TEST-SEED"), path.parent.name))
     if not reports:
         return None
     text = reports[-1].read_text(encoding="utf-8")
