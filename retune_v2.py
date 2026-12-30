@@ -40,7 +40,6 @@ baselines.CONFIG = tune.CONFIG = FILES[20][0]
 baselines.CONFIG_2HZ = tune.CONFIG_2HZ = FILES[2][0]
 dragonfly.CONFIG = tune_dragonfly.CONFIG = FILES[20][1]
 dragonfly.CONFIG_2HZ = tune_dragonfly.CONFIG_2HZ = FILES[2][1]
-evaluate.CONFIG_2HZ, evaluate.DRAGONFLY_2HZ = FILES[2]
 tune.TRIALS = tune_dragonfly.TRIALS = TRIALS
 NAMES = [*baselines.CONTROLLERS, "dragonfly"]
 

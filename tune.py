@@ -13,7 +13,7 @@ from multiprocessing import Pool
 import numpy as np
 
 from arena import DT, SCENARIOS
-from baselines import CONFIG, CONFIG_2HZ, CONTROLLERS
+from baselines import CONTROLLERS, paths
 from run import Held, run_episode
 
 SEARCH_SEED = 0
@@ -45,6 +45,7 @@ SPACES_2HZ = {
     "pn": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.05, 4, "log")},
     "kalman": {"max_coast": (1, 8, "int"), "visit": (0.0, 8.0, "float"), "gain": (0.1, 2, "log")},
 }
+CONFIG, CONFIG_2HZ = paths("v1")  # this script never writes the final v2r2 files
 
 
 def space_for(name, period):

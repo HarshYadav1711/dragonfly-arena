@@ -14,7 +14,7 @@ import numpy as np
 
 from arena import DT, SCENARIOS
 from baselines import KalmanAgent
-from dragonfly import CONFIG, CONFIG_2HZ, DEFAULTS, PARTS, DragonflyAgent
+from dragonfly import DEFAULTS, PARTS, DragonflyAgent, paths
 from run import Held, run_episode
 from tune import DEV_SEEDS, FINALISTS, PERIODS, SCREEN_SEEDS, SEARCH_SEED, TRIALS, clip, sample, score
 
@@ -36,6 +36,7 @@ SPACE_2HZ = {
     "lag": (1, 4, "int"), "unit_decay": (0.0, 0.6, "float"), "gain": (0.1, 2, "log"),
     "prime_sd": (0.5, 20.0, "log"),
 }
+CONFIG, CONFIG_2HZ = paths("v1")  # this script never writes the final v2r2 files
 
 
 def space_for(period):

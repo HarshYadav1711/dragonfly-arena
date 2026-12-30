@@ -15,8 +15,20 @@ from .gain import GainMap
 from .select import Selector
 from .steer import Steering
 
-CONFIG = Path(__file__).with_name("params.json")
-CONFIG_2HZ = Path(__file__).with_name("params_2hz.json")
+def paths(version):
+    """(20 Hz, 2 Hz) parameter files of "v1" or "v2r2"."""
+    suffix = "" if version == "v1" else f"_{version}"
+    here = Path(__file__).parent
+    return here / f"params{suffix}.json", here / f"params{suffix}_2hz.json"
+
+
+def use(version):
+    """Which files the controllers built from now on load their parameters from."""
+    global VERSION, CONFIG, CONFIG_2HZ
+    VERSION, (CONFIG, CONFIG_2HZ) = version, paths(version)
+
+
+use("v2r2")  # the final tuning round; v1 is still selectable
 PARTS = ("gain", "wta", "units", "gaze")
 DEFAULTS = dict(
     boost=0.5, suppression=0.5, sigma=5.0, offset=1.0, coast_steps=6,  # gain map

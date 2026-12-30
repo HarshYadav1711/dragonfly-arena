@@ -1,4 +1,4 @@
-"""Live demo screen: python demo.py [--seed S] [--scenario N]
+"""Live demo screen: python demo.py [--seed S] [--scenario N] [--params v2r2|v1]
 
 Every panel runs its own arena from the same scenario and seed. The overlay is read
 from the dragonfly-inspired agent's own state. draw() never advances anything.
@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pygame
 
+import baselines
+import dragonfly
 import gate
 from arena import CAPTURE_RADIUS, DT, SCENARIOS, SIZE as WORLD, Arena
 from baselines import KalmanAgent
@@ -269,7 +271,8 @@ class Demo:
         self.text(screen, f"{self.scenario}  {SCENARIOS[self.scenario]}", (16, 6), size=24, bold=True)
         mode = "manual play" if self.manual else "REAL-TIME" if self.realtime else "TURN-BASED"
         self.text(screen, f"seed {self.seed}  |  {mode}  |  dragonfly parts: {ABLATIONS[self.ablation]}"
-                          f"  |  replay from log: {'ON' if self.replay and not self.realtime else 'off'}",
+                          f"  |  replay from log: {'ON' if self.replay and not self.realtime else 'off'}"
+                          f"  |  parameters: {baselines.VERSION}",
                   (16, 38), DIM)
         self.text(screen, "1-5 scenario   [ ] seed   A ablation   T real-time/turn-based   K Kalman panel",
                   (WIDTH - 16, 12), DIM, right=True)
@@ -408,7 +411,7 @@ class Demo:
                 activity = f"activity {winner.activity:.2f}   " if winner else ""
                 lines.append(f"target {seen}   {activity}gain at target {agent.map.value(agent.position):.2f}")
             lines.append("orange: boosted   blue: suppressed   pink: tracked target and its direction")
-            lines += benefit_lines(self.report)
+            lines += benefit_lines(self.report if baselines.VERSION == "v2r2" else None)
         elif panel.kind == "llm":
             if panel.error:
                 lines.append(panel.error[:80])
@@ -455,7 +458,10 @@ class Demo:
         kind = "test seeds" if report["test"] else "DEVELOPMENT SEEDS: used for tuning, not a result"
         if not report["v2"]:
             kind = "OLD v1 WORLD, not the one on screen (development seeds)"
-        self.text(screen, kind, (rect.right - 12, rect.y + 9), DIM if report["test"] and report["v2"] else WARN,
+        elif baselines.VERSION != "v2r2":
+            kind = f"v2r2 PARAMETERS, not the {baselines.VERSION} on screen"
+        current = report["test"] and report["v2"] and baselines.VERSION == "v2r2"
+        self.text(screen, kind, (rect.right - 12, rect.y + 9), DIM if current else WARN,
                   bold=True, right=True)
         columns = [rect.x + 330 + 108 * i for i in range(5)]
         for s, cx in zip(SCENARIOS, columns):
@@ -487,10 +493,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seed", type=int, default=0, help="development seeds are 0-199")
     parser.add_argument("--scenario", type=int, default=1, choices=list(SCENARIOS))
+    parser.add_argument("--params", default="v2r2", choices=["v2r2", "v1"], help="parameter files to load")
     args = parser.parse_args()
     if not 0 <= args.seed <= 199:
         parser.error("seed must be in the development range 0-199")
 
+    baselines.use(args.params)
+    dragonfly.use(args.params)
+    print(f"parameters {args.params}: {baselines.CONFIG.name}, dragonfly/{dragonfly.CONFIG.name}")
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED | pygame.RESIZABLE)
     pygame.display.set_caption("dragonfly-arena")

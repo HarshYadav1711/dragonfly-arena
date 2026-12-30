@@ -1,7 +1,7 @@
 """Three classical baselines: simple chase, proportional navigation, Kalman intercept.
 
 They see only the Observation plus the known constants (arena size, speeds, turn rate).
-Parameters come from baselines.json, written by tune.py.
+Parameters come from baselines_v2r2.json (retune_v2.py); use("v1") selects baselines.json (tune.py).
 """
 
 import json
@@ -10,15 +10,25 @@ from pathlib import Path
 
 from arena import DT, HUNTER_SPEED, HUNTER_TURN, PREY_SPEED, SIZE
 
-CONFIG = Path(__file__).with_name("baselines.json")
+def paths(version):
+    """(20 Hz, 2 Hz) parameter files of "v1" or "v2r2"."""
+    suffix = "" if version == "v1" else f"_{version}"
+    here = Path(__file__).parent
+    return here / f"baselines{suffix}.json", here / f"baselines{suffix}_2hz.json"
+
+
+def use(version):
+    """Which files the controllers built from now on load their parameters from."""
+    global VERSION, CONFIG, CONFIG_2HZ
+    VERSION, (CONFIG, CONFIG_2HZ) = version, paths(version)
+
+
+use("v2r2")  # the final tuning round; v1 is still selectable
 
 TRACKER_DEFAULTS = dict(
     q=20.0, r=1.0, gate=9.0, confirm=3, max_coast=20, speed_snap=0.5,
     visit=1.5, flee_radius=18.0, flee_weight=20.0, stick=5.0,
 )
-
-
-CONFIG_2HZ = CONFIG.with_name("baselines_2hz.json")
 
 
 def _params(name, defaults, given, period):

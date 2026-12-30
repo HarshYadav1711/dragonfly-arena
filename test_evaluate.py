@@ -1,5 +1,7 @@
 import math
 
+import json
+
 import pytest
 
 import evaluate
@@ -83,7 +85,10 @@ def test_rows_survive_a_round_trip_and_a_cut_off_last_line(tmp_path):
 def test_dev_run_writes_config_csv_and_report(tmp_path):
     out = evaluate.run(tmp_path / "run", seeds=range(2), llm_seeds=range(0), workers=1)
     rows = evaluate.load(out / "episodes.csv")
-    assert len(rows) == len(evaluate.AGENTS) * 5 * 2
+    assert len(rows) == (len(evaluate.AGENTS) + len(evaluate.AGENTS_2HZ)) * 5 * 2
+    config = json.loads((out / "config.json").read_text())
+    assert config["parameter_files"] == ["baselines_v2r2.json", "dragonfly/params_v2r2.json",
+                                         "baselines_v2r2_2hz.json", "dragonfly/params_v2r2_2hz.json"]
     report = (out / "REPORT.md").read_text(encoding="utf-8")
     assert "Where we lose" in report and "DEVELOPMENT" in report and "Ablations" in report
     assert "Paired difference" in (out / "DETAILS.md").read_text(encoding="utf-8")
@@ -137,3 +142,21 @@ def test_test_seeds_need_a_clean_tree_and_no_earlier_test_run(tmp_path):
     evaluate.record_test_run(record, old, {"created": "2026-01-01T00:00:00", "commit": "abc"})
     with pytest.raises(SystemExit, match="already"):
         evaluate.check_test_run(tmp_path, "", record)
+
+
+def test_a_test_run_can_leave_the_llm_out(tmp_path, monkeypatch):
+    asked = {}
+
+    def fake_run(out, seeds, llm_seeds, workers, params):  # no episode is run
+        asked.update(seeds=seeds, llm_seeds=llm_seeds, params=params)
+        out.mkdir()
+        (out / "REPORT.md").write_text("", encoding="utf-8")
+
+    monkeypatch.setattr(evaluate, "RESULTS", tmp_path)
+    monkeypatch.setattr(evaluate, "run", fake_run)
+    monkeypatch.setattr(evaluate, "check_test_run", lambda *a: None)
+    monkeypatch.setattr(evaluate, "dirty_files", lambda: "")
+    monkeypatch.setattr("sys.argv", ["evaluate.py", "--test", "--no-llm"])
+    evaluate.main()
+    assert asked == {"seeds": evaluate.TEST_SEEDS, "llm_seeds": range(0), "params": "v2r2"}
+

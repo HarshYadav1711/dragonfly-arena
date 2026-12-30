@@ -16,7 +16,7 @@ from pathlib import Path
 
 import arena
 import tune
-from baselines import KalmanAgent
+from baselines import KalmanAgent, paths
 from run import run_episode
 
 LOW, HIGH = 0.40, 0.80
@@ -29,7 +29,7 @@ def use(levels):
 
 def cell(job):
     scenario, level = job
-    agent = KalmanAgent()
+    agent = KalmanAgent(json.loads(paths("v1")[0].read_text())["params"]["kalman"])
     return sum(run_episode_at(agent, scenario, seed, level) for seed in tune.DEV_SEEDS) / len(tune.DEV_SEEDS)
 
 

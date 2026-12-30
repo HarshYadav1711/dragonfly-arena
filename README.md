@@ -2,7 +2,7 @@
 
 A 2D hunting game that compares a dragonfly-inspired controller with a local LLM and classical controllers. Each controller sees its own position and heading plus noisy, unlabeled dots, and can only turn.
 
-**Status:** the arena, a random controller, a pygame viewer and three classical baselines (`baselines.py`: simple chase, proportional navigation, Kalman intercept) and the dragonfly-inspired controller (`dragonfly/`, see [MODEL.md](MODEL.md)) exist. The evaluation command (`evaluate.py`) and a live demo screen (`demo.py`) exist too. The world is [SPEC.md](SPEC.md) version 2, but every controller still has its version 1 parameters: nothing has been retuned on version 2 yet. The only [results](#results) are version 1, on development seeds; no test-seed run has been made. `python tune.py` and `python tune_dragonfly.py` repeat the parameter searches and overwrite `baselines.json` and `dragonfly/params.json`; with `--hz 2` they write `baselines_2hz.json` and `dragonfly/params_2hz.json`. `python calibrate.py` repeats the choice of scenario difficulty.
+**Status:** the arena, a random controller, a pygame viewer and three classical baselines (`baselines.py`: simple chase, proportional navigation, Kalman intercept) and the dragonfly-inspired controller (`dragonfly/`, see [MODEL.md](MODEL.md)) exist. The evaluation command (`evaluate.py`) and a live demo screen (`demo.py`) exist too. The world is [SPEC.md](SPEC.md) version 2, and `evaluate.py` and `demo.py` load the parameters of the final version 2 tuning round (`*_v2r2*.json`, from `retune_v2.py`); `--params v1` selects the version 1 files. The [results](#results) below are version 1, on development seeds; no test-seed run has been made. `python tune.py` and `python tune_dragonfly.py` repeat the version 1 parameter searches and overwrite `baselines.json` and `dragonfly/params.json`; with `--hz 2` they write `baselines_2hz.json` and `dragonfly/params_2hz.json`. `python calibrate.py` repeats the choice of scenario difficulty.
 
 - [SPEC.md](SPEC.md): world, scenarios, evaluation and success criteria
 - [CLAUDE.md](CLAUDE.md): working rules
@@ -57,7 +57,7 @@ Keys: 1-5 scenario, `[` `]` seed, A switch a dragonfly part off, T real-time or 
 
 ## Evaluate
 
-`python evaluate.py --seeds 5 --llm-seeds 1` checks the pipeline on development seeds. `python evaluate.py --test` is the one test-seed run of SPEC.md; it needs a clean git tree, and records the run in `TEST_RUNS.txt`, which blocks a second one even if `results/` is deleted. `python evaluate.py --resume results/<timestamp>` finishes an interrupted run. Each run writes `config.json`, `episodes.csv`, `REPORT.md` and `DETAILS.md` to `results/<timestamp>/`.
+`python evaluate.py --seeds 5 --llm-seeds 1` checks the pipeline on development seeds. `python evaluate.py --test --no-llm` is the one test-seed run of SPEC.md, without the LLM (no local model passed the gate); it needs a clean git tree, and records the run in `TEST_RUNS.txt`, which blocks a second one even if `results/` is deleted. `python evaluate.py --resume results/<timestamp>` finishes an interrupted run. Each run writes `config.json`, `episodes.csv`, `REPORT.md` and `DETAILS.md` to `results/<timestamp>/`.
 
 ## LLM direction gate: not passed
 

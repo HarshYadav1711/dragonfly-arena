@@ -226,9 +226,13 @@ def test_level_0_reproduces_the_committed_v1_episodes():
 
     rows = evaluate.load(evaluate.ROOT / "results/20261228-083511/episodes.csv")
     sample = [r for r in rows if r["agent"] != "llm" and r["seed"] == 0]
-    for r in sample:
-        row = evaluate.episode(r["agent"], evaluate.make_agent(r["agent"]), r["scenario"], r["seed"])
-        assert (row["captured"], row["steps"]) == (r["captured"], r["steps"]), r
+    evaluate.use_params("v1")
+    try:
+        for r in sample:
+            row = evaluate.episode(r["agent"], evaluate.make_agent(r["agent"]), r["scenario"], r["seed"])
+            assert (row["captured"], row["steps"]) == (r["captured"], r["steps"]), r
+    finally:
+        evaluate.use_params("v2r2")
 
 
 def test_v2_levels_match_calibration():

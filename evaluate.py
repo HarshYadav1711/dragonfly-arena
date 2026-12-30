@@ -1,9 +1,10 @@
 """The evaluation command of SPEC.md.
 
 python evaluate.py --seeds 5            development seeds, safe to repeat
-python evaluate.py --test               the one test-seed run; needs a committed tree
+python evaluate.py --test --no-llm      the one test-seed run; needs a committed tree
 python evaluate.py --resume results/X   finish an interrupted run
 
+Parameters are the final v2r2 files; --params v1 selects version 1.
 Writes results/<timestamp>/ with config.json, episodes.csv, llm_log.jsonl, REPORT.md and DETAILS.md.
 """
 
@@ -25,8 +26,8 @@ import baselines
 import dragonfly
 import gate
 from arena import DT, SCENARIOS, V2, Arena
-from baselines import CONFIG_2HZ, ChaseAgent, KalmanAgent, PNAgent, PursuitAgent
-from dragonfly import CONFIG_2HZ as DRAGONFLY_2HZ, PARTS, DragonflyAgent
+from baselines import ChaseAgent, KalmanAgent, PNAgent, PursuitAgent
+from dragonfly import PARTS, DragonflyAgent
 from llm import PERIOD, SYSTEM_PROMPT, LLMAgent, OllamaProvider
 from run import Held, run_episode
 
@@ -72,13 +73,24 @@ DEFINITIONS = {
 }
 
 
+def use_params(version):
+    baselines.use(version)
+    dragonfly.use(version)
+
+
+def parameter_files():
+    """The files the controllers load, relative to the project."""
+    paths = (baselines.CONFIG, dragonfly.CONFIG, baselines.CONFIG_2HZ, dragonfly.CONFIG_2HZ)
+    return [path.relative_to(ROOT).as_posix() for path in paths if path.exists()]
+
+
 def make_agent(name):
     return (AGENTS | AGENTS_2HZ)[name]()
 
 
 def two_hz():
     """The 2 Hz controllers, once both of their parameter files exist."""
-    return AGENTS_2HZ if CONFIG_2HZ.exists() and DRAGONFLY_2HZ.exists() else {}
+    return AGENTS_2HZ if baselines.CONFIG_2HZ.exists() and dragonfly.CONFIG_2HZ.exists() else {}
 
 
 def wrong_targets(trajectory):
@@ -435,12 +447,14 @@ def make_config(seeds, llm_seeds, workers, provider):
         "numpy": np.__version__,
         "machine": platform.processor(),
         "workers": workers,
+        "params_version": baselines.VERSION,
+        "parameter_files": parameter_files(),
         "parameters": {
             "kalman, pn, chase": json.loads(baselines.CONFIG.read_text())["params"],
             "dragonfly": json.loads(dragonfly.CONFIG.read_text())["params"],
         } | ({
-            "kalman, pn, chase at 2 Hz": json.loads(CONFIG_2HZ.read_text())["params"],
-            "dragonfly at 2 Hz": json.loads(DRAGONFLY_2HZ.read_text())["params"],
+            "kalman, pn, chase at 2 Hz": json.loads(baselines.CONFIG_2HZ.read_text())["params"],
+            "dragonfly at 2 Hz": json.loads(dragonfly.CONFIG_2HZ.read_text())["params"],
         } if two_hz() else {}),
         "levels": {str(s): k for s, k in V2.items()},
         "llm": provider and {**provider.info, "system_prompt": SYSTEM_PROMPT, "period_steps": PERIOD},
@@ -460,8 +474,10 @@ def _job(job):
     return episode(name, _worker_agents[name], scenario, seed)
 
 
-def run(out, seeds, llm_seeds, workers):
+def run(out, seeds, llm_seeds, workers, params="v2r2"):
     """Run every missing episode into out/, then write the report. Returns out."""
+    use_params(params)
+    print(f"parameters {params}: {', '.join(parameter_files())}", flush=True)
     provider = OllamaProvider() if llm_seeds else None
     if llm_seeds and not gate.passed(provider.info):
         sys.exit("The LLM has not passed the direction gate with this model and prompt: run gate.py --final.")
@@ -488,7 +504,7 @@ def run(out, seeds, llm_seeds, workers):
     jobs = [(a, s, seed) for a in [*AGENTS, *two_hz()] for s in SCENARIOS for seed in seeds if (a, s, seed) not in done]
     print(f"{len(jobs)} episodes without the LLM", flush=True)
     if jobs:
-        with Pool(workers) as pool:
+        with Pool(workers, initializer=use_params, initargs=(params,)) as pool:
             for row in pool.imap(_job, jobs, chunksize=10):
                 save(path, [row])
 
@@ -518,6 +534,8 @@ def main():
     parser.add_argument("--seeds", type=int, default=200, help="development seeds to use, from 0")
     parser.add_argument("--llm-seeds", type=int, default=0, help="development seeds for the LLM, from 0")
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--params", default="v2r2", choices=["v2r2", "v1"], help="parameter files to load")
+    parser.add_argument("--no-llm", action="store_true", help="leave the LLM out, also of a test run")
     args = parser.parse_args()
     if not (1 <= args.seeds <= 200 and 0 <= args.llm_seeds <= args.seeds):
         parser.error("need 1 <= seeds <= 200 and 0 <= llm-seeds <= seeds")
@@ -526,13 +544,14 @@ def main():
     out = RESULTS / datetime.now().strftime("%Y%m%d-%H%M%S")
     if args.test:
         check_test_run(RESULTS, dirty_files())
-        seeds, llm_seeds = TEST_SEEDS, LLM_TEST_SEEDS
+        seeds, llm_seeds = TEST_SEEDS, range(0) if args.no_llm else LLM_TEST_SEEDS
     elif args.resume:
         out = args.resume
         config = json.loads((out / "config.json").read_text())
         seeds, llm_seeds = range(*config["seed_range"]), range(*config["llm_seed_range"])
+        args.params = config.get("params_version", "v1")
     print(f"writing {out}", flush=True)
-    run(out, seeds, llm_seeds, args.workers)
+    run(out, seeds, llm_seeds, args.workers, args.params)
     print((out / "REPORT.md").read_text(encoding="utf-8").split("## Notes")[0])
 
 
