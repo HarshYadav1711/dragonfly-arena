@@ -46,7 +46,7 @@ def latest_report(results=ROOT / "results"):
     text = reports[-1].read_text(encoding="utf-8")
     out = {"folder": reports[-1].parent.name, "test": text.startswith("# TEST-SEED"),
            "v2": "SPEC v2 world" in text,
-           "groups": {}, "verdicts": {}, "helps": {}, "losses": 0}
+           "groups": {}, "verdicts": {}, "helps": {}, "hurts": {}, "losses": 0}
     section = None
     for line in text.splitlines():
         if line.startswith("## "):
@@ -64,6 +64,8 @@ def latest_report(results=ROOT / "results"):
         elif section == "## Ablations" and line.startswith("| no "):
             lows = [re.search(r"\[([+-][\d.]+)", c) for c in cells[1:]]
             out["helps"][cells[0][3:]] = [s for s, low in enumerate(lows, 1) if low and float(low[1]) > 0]
+            found = [re.search(r"([+-][\d.]+) \[[^,]+, ([+-][\d.]+)\]", c) for c in cells[1:]]
+            out["hurts"][cells[0][3:]] = [(s, f[1].lstrip("-")) for s, f in enumerate(found, 1) if f and float(f[2]) < 0]
         elif section == "## Where we lose" and line.startswith("- "):
             out["losses"] += 1
     return out
@@ -80,8 +82,11 @@ def benefit_lines(report):
     none = [PART_NAMES.get(part, part) for part, where in helps.items() if not where]
     some = [f"{PART_NAMES.get(part, part)} only in {', '.join(f'S{s}' for s in where)}"
             for part, where in helps.items() if where]
+    worse = [f"{PART_NAMES.get(part, part)} in {', '.join(f'S{s} by {points} points' for s, points in where)}"
+             for part, where in report["hurts"].items() if where]
     return [f"No measured capture benefit: {', '.join(none) or 'none'}.",
-            f"Benefit on {seeds}: {'; '.join(some) or 'none'}."]
+            f"Benefit on {seeds}: {'; '.join(some) or 'none'}.",
+            *([f"Reduced capture on {seeds}: {'; '.join(worse)}."] if worse else [])]
 
 
 class Panel:
@@ -428,7 +433,7 @@ class Demo:
         else:
             lines.append("left / right arrows steer. You see only the dots until the end.")
         for i, line in enumerate(lines):
-            colour = TEXT if i < 1 else WARN if line.startswith(("No ", "Benefit on", "Direction gate")) else DIM
+            colour = TEXT if i < 1 else WARN if line.startswith(("No ", "Benefit on", "Reduced capture", "Direction gate")) else DIM
             self.text(screen, line, (x, y + 18 * i), colour, 14)
 
     def _card(self, screen, rect, title):

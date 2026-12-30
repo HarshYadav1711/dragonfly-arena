@@ -120,6 +120,8 @@ def test_report_is_read(tmp_path):
     assert benefit_lines(report) == ["No measured capture benefit: gain map.",
                                      "Benefit on v1 development seeds: winner-takes-all only in S2."]
     assert latest_report(tmp_path / "none") is None
+    hurt = report | {"hurts": {"units": [(3, "3.2")]}}
+    assert benefit_lines(hurt)[-1] == "Reduced capture on v1 development seeds: direction units in S3 by 3.2 points."
     later = tmp_path / "v9-dev"  # a dev folder that sorts after the dated test run
     later.mkdir()
     (later / "REPORT.md").write_text("# DEVELOPMENT-SEED evaluation\n", encoding="utf-8")
