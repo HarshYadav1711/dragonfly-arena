@@ -51,9 +51,9 @@ python render.py
 python demo.py
 ```
 
-`python demo.py --seed 7 --scenario 5` picks the start (development seeds 0-199). It opens a pygame window with the dragonfly-inspired controller, the LLM and the Kalman baseline side by side on the same scenario and seed, all computed live. Without Ollama the LLM panel says it is not running and the others play on.
+It opens on a simple screen: an example game (development seeds) played by the dragonfly-inspired controller and the Kalman baseline, with their test-seed catch rates from `results/20261230-154840/`. Keys: left/right scenario, Space pause, R restart, D detailed view, Esc quit. No LLM runs on this screen.
 
-Keys: 1-5 scenario, `[` `]` seed, A switch a dragonfly part off, T real-time or turn-based, K hide or show the Kalman panel, M play by hand with the arrow keys, L replay LLM replies from the log (marked REPLAY on screen), Space pause, R restart, Esc quit.
+D opens the detailed view, with the dragonfly-inspired controller, the LLM and the Kalman baseline side by side on the same scenario and seed, all computed live. Without Ollama the LLM panel says it is not running and the others play on. `--seed 7 --scenario 5` picks its start (development seeds 0-199). Keys there: 1-5 scenario, `[` `]` seed, A switch a dragonfly part off, T real-time or turn-based, K hide or show the Kalman panel, M play by hand with the arrow keys, L replay LLM replies from the log (marked REPLAY on screen), D back to the simple screen, Space pause, R restart, Esc quit.
 
 ## Evaluate
 

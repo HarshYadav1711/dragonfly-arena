@@ -1,4 +1,7 @@
-"""Live demo screen: python demo.py [--seed S] [--scenario N] [--params v2r2|v1]
+"""Live demo screen: python demo.py [--scenario N] [--seed S] [--params v2r2|v1]
+
+The first screen is the simple one: left/right scenario, Space pause, R restart, D detailed view.
+--seed picks the game in the detailed view; the simple screen always shows EXAMPLES.
 
 Every panel runs its own arena from the same scenario and seed. The overlay is read
 from the dragonfly-inspired agent's own state. draw() never advances anything.
@@ -36,15 +39,35 @@ TARGET, GAIN, SUPPRESS, WARN = (255, 92, 138), (255, 176, 46), (48, 66, 140), (2
 OBSTACLE = (62, 68, 84)
 FONT = "segoeui,arial"
 
+# The simple screen. Example games are development seeds: of the games with the most common
+# pair of outcomes (ours, Kalman) over seeds 0-199 with v2r2, the one of median length.
+EXAMPLES = {1: 84, 2: 121, 3: 132, 4: 14, 5: 101}
+TEST_RESULTS = ROOT / "results" / "20261230-154840"  # the numbers on the simple screen
+PLAIN = {1: "The prey runs in a straight line", 2: "The prey twists and turns",
+         3: "The prey can hide behind obstacles", 4: "Fake targets flash all around",
+         5: "Look-alike fake targets move with the prey"}
+BRIGHT, MUTED = (255, 255, 255), (184, 194, 210)
+GOOD, UNSURE, BAD = (88, 214, 141), (255, 200, 60), (255, 96, 96)
+SIDE, TOP, LEFTS = 520, 172, (170, 874)  # the two large arenas
+
+
+def plain_verdict(verdict):
+    """The report's PASS / FAIL wording in plain words, about our controller."""
+    if verdict.startswith("PASS"):
+        return "Better", GOOD
+    return ("Worse", BAD) if "worse" in verdict else ("Not clearly better", UNSURE)
+
 
 def latest_report(results=ROOT / "results"):
     """What the newest results/*/REPORT.md says, a test-seed report before any dev one, or None."""
     reports = sorted(results.glob("*/REPORT.md"), key=lambda path: (
         path.read_text(encoding="utf-8").startswith("# TEST-SEED"), path.parent.name))
-    if not reports:
-        return None
-    text = reports[-1].read_text(encoding="utf-8")
-    out = {"folder": reports[-1].parent.name, "test": text.startswith("# TEST-SEED"),
+    return read_report(reports[-1]) if reports else None
+
+
+def read_report(path):
+    text = path.read_text(encoding="utf-8")
+    out = {"folder": path.parent.name, "test": text.startswith("# TEST-SEED"),
            "v2": "SPEC v2 world" in text,
            "groups": {}, "verdicts": {}, "helps": {}, "hurts": {}, "losses": 0}
     section = None
@@ -146,16 +169,16 @@ class Panel:
 
 
 class Demo:
-    def __init__(self, seed=0, scenario=1, provider=None, log_path=None):
+    def __init__(self, seed=0, scenario=1, provider=None, log_path=None, detailed=False):
         self.seed, self.scenario = seed, scenario
         self.ablation, self.realtime, self.replay = 0, False, False
         self.manual, self.kalman, self.paused = False, True, False
         self.board = {}  # (who, scenario, seed) -> (captured, seconds); this session only
         self.report = latest_report()
+        self.test_report = read_report(TEST_RESULTS / "REPORT.md")
+        self.detailed, self.loading = detailed, False
         self.provider, self.llm_error = provider, None
         self.log_path = log_path
-        if provider is None:
-            threading.Thread(target=self._load_model, daemon=True).start()
         self.fonts = {}
         self.load()
 
@@ -179,6 +202,14 @@ class Demo:
 
     def load(self):
         """Restart every panel from the current settings."""
+        if not self.detailed:  # no LLM here: the model is not even loaded
+            seed = EXAMPLES[self.scenario]
+            self.panels = [Panel("dragonfly", DragonflyAgent(), self.scenario, seed),
+                           Panel("kalman", KalmanAgent(), self.scenario, seed)]
+            return
+        if self.provider is None and not self.loading:
+            self.loading = True
+            threading.Thread(target=self._load_model, daemon=True).start()
         if self.manual:
             self.panels = [Panel("you", None, self.scenario, self.seed)]
             return
@@ -191,7 +222,16 @@ class Demo:
         if key == pygame.K_SPACE:
             self.paused = not self.paused
             return
-        if pygame.K_1 <= key <= pygame.K_5:
+        if key == pygame.K_d:
+            self.detailed = not self.detailed
+        elif not self.detailed:
+            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.scenario = (self.scenario - 1 + (1 if key == pygame.K_RIGHT else -1)) % len(SCENARIOS) + 1
+            elif pygame.K_1 <= key <= pygame.K_5:
+                self.scenario = key - pygame.K_0
+            elif key != pygame.K_r:
+                return
+        elif pygame.K_1 <= key <= pygame.K_5:
             self.scenario = key - pygame.K_0
         elif key in (pygame.K_LEFTBRACKET, pygame.K_RIGHTBRACKET):
             self.seed = (self.seed + (1 if key == pygame.K_RIGHTBRACKET else -1)) % 200  # development seeds only
@@ -234,12 +274,12 @@ class Demo:
             self.panels[0].reply = turn
         else:
             for panel in self.panels:
-                panel.request(self.realtime)
+                panel.request(self.realtime and self.detailed)
             if not self.realtime and any(p.waiting for p in self.panels):
                 return  # turn-based: the world waits for the model
         for panel in self.panels:
             panel.step()
-            if panel.arena.done and not panel.recorded:
+            if self.detailed and panel.arena.done and not panel.recorded:
                 panel.recorded = True
                 self.board[self.who(panel), self.scenario, self.seed] = (
                     panel.arena.captured, panel.arena.t * DT)
@@ -262,7 +302,90 @@ class Demo:
         pygame.draw.rect(screen, colour, box.inflate(20, 8), border_radius=6)
         screen.blit(image, box)
 
+    def words(self, screen, value, size, colour=BRIGHT, bold=False, **at):
+        """Text placed by any rect anchor, e.g. midtop=(x, y). Returns where it landed."""
+        image = self.font(size, bold).render(value, True, colour)
+        return screen.blit(image, image.get_rect(**at))
+
+    def _simple(self, screen):
+        screen.fill((0, 0, 0))
+        middle = WIDTH // 2
+        self.words(screen, "Two hunters chase the same prey", 52, bold=True, midtop=(middle, 8))
+        self.words(screen, PLAIN[self.scenario], 32, MUTED, midtop=(middle, 80))
+        for panel, x, name in zip(self.panels, LEFTS, ("Ours (dragonfly-inspired)", "Standard (Kalman filter)")):
+            self.words(screen, name, 29, bold=True, bottomleft=(x, TOP - 4))
+            self.words(screen, "Example game", 22, MUTED, bottomright=(x + SIDE, TOP - 8))
+            self._field(screen, panel.arena, pygame.Rect(x, TOP, SIDE, SIDE))
+        self._legend(screen, TOP + SIDE + 30)
+        self._stats(screen)
+        if self.paused:
+            self.badge(screen, "PAUSED", (middle, TOP + SIDE // 2), MUTED, 30)
+
+    def _marker(self, screen, kind, at, heading=0.0):
+        """The one shape for each thing, used in the arenas and in the legend."""
+        if kind == "Hunter":
+            nose = pygame.math.Vector2(20, 0).rotate_rad(-heading)  # world y points up
+            at = pygame.math.Vector2(at)
+            pygame.draw.polygon(screen, HUNTER, [at + nose, at + nose.rotate(140) * 0.8, at + nose.rotate(-140) * 0.8])
+        elif kind == "Prey":
+            pygame.draw.circle(screen, GOOD, at, 11)
+        elif kind == "Fake target":
+            for dx, dy in ((8, 8), (8, -8)):
+                pygame.draw.line(screen, DECOY, (at[0] - dx, at[1] - dy), (at[0] + dx, at[1] + dy), 5)
+        else:
+            pygame.draw.circle(screen, (112, 118, 132), at, 12)
+
+    def _field(self, screen, arena, box):
+        world = box.inflate(-44, -44)  # room for a marker standing against a wall
+        scale = world.width / WORLD
+
+        def px(p):
+            return (world.x + p[0] * scale, world.bottom - p[1] * scale)
+
+        pygame.draw.rect(screen, ARENA_BG, box)
+        screen.set_clip(box)
+        for ox, oy, r in arena.obstacles:
+            pygame.draw.circle(screen, (112, 118, 132), px((ox, oy)), r * scale)
+        fakes = list(arena.pos[1:])
+        if arena.scenario == 4:  # the false dots: every observed dot that is not near the true prey
+            near = 3 * arena.world["noise_sd"]
+            fakes = [d for d in arena.obs.dots if math.dist(d, arena.pos[0]) > near]
+        for p in fakes:
+            self._marker(screen, "Fake target", px(p))
+        self._marker(screen, "Prey", px(arena.pos[0]))
+        self._marker(screen, "Hunter", px(arena.hunter), arena.heading)
+        screen.set_clip(None)
+        pygame.draw.rect(screen, MUTED, box, 2)
+        if arena.done:  # on the half the hunter is not in, so it hides nothing that matters
+            y = box.top + 60 if arena.hunter[1] < WORLD / 2 else box.bottom - 60
+            self.badge(screen, "Caught" if arena.captured else "Missed", (box.centerx, y),
+                       GOOD if arena.captured else BAD, 64)
+
+    def _legend(self, screen, y):
+        x = 415
+        for kind, width in (("Hunter", 170), ("Prey", 150), ("Fake target", 240), ("Obstacle", 0)):
+            self._marker(screen, kind, (x, y))
+            self.words(screen, kind, 26, MUTED, midleft=(x + 30, y - 2))
+            x += width + 60
+
+    def _stats(self, screen):
+        middle, top = WIDTH // 2, TOP + SIDE + 66
+        pygame.draw.line(screen, LINE, (LEFTS[0], top), (LEFTS[1] + SIDE, top), 2)
+        if baselines.VERSION != "v2r2":  # the test numbers belong to other settings than those on screen
+            self.words(screen, "No test results for these settings", 36, UNSURE, midtop=(middle, top + 60))
+            return
+        self.words(screen, "Catch rate on 1,000 unseen simulated games", 30, MUTED, midtop=(middle, top + 8))
+        rates = self.test_report["groups"]["all seeds"][1]
+        for agent, x in zip(("dragonfly", "kalman"), LEFTS):
+            self.words(screen, rates[agent][self.scenario - 1], 96, bold=True, midtop=(x + SIDE // 2, top + 48))
+        verdict, colour = plain_verdict(self.test_report["verdicts"][self.scenario][1])
+        self.words(screen, "Ours is", 28, MUTED, midtop=(middle, top + 52))
+        self.words(screen, verdict, 52, colour, True, midtop=(middle, top + 94))
+
     def draw(self, screen):
+        if not self.detailed:
+            self._simple(screen)
+            return
         screen.fill(BG)
         self._header(screen)
         n = len(self.panels)
@@ -282,7 +405,7 @@ class Demo:
                   (16, 38), DIM)
         self.text(screen, "1-5 scenario   [ ] seed   A ablation   T real-time/turn-based   K Kalman panel",
                   (WIDTH - 16, 12), DIM, right=True)
-        self.text(screen, "M manual (arrows steer)   L log replay   Space pause   R restart   Esc quit",
+        self.text(screen, "M manual (arrows steer)   L log replay   D simple screen   Space pause   R restart   Esc quit",
                   (WIDTH - 16, 34), DIM, right=True)
 
     def _panel(self, screen, panel, x, y, side):
@@ -511,7 +634,7 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED | pygame.RESIZABLE)
     pygame.display.set_caption("dragonfly-arena")
     clock = pygame.time.Clock()
-    demo = Demo(args.seed, args.scenario)
+    demo = Demo(args.seed, args.scenario)  # opens on the simple screen
     while True:
         for event in pygame.event.get():
             if event.type == pygame.QUIT or event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:

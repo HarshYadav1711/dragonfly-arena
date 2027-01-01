@@ -6,7 +6,10 @@ import time
 import pygame
 import pytest
 
-from demo import Demo, benefit_lines, latest_report
+import demo as screen_module
+from arena import SCENARIOS
+from baselines import KalmanAgent
+from demo import EXAMPLES, Demo, benefit_lines, latest_report, plain_verdict
 from run import run_episode
 from dragonfly import DragonflyAgent
 
@@ -36,7 +39,7 @@ def llm_panel(demo):
 
 
 def test_turn_based_waits_and_real_time_does_not(tmp_path):
-    demo = Demo(provider=Fake(), log_path=tmp_path / "log.jsonl")
+    demo = Demo(detailed=True, provider=Fake(), log_path=tmp_path / "log.jsonl")
     demo.provider.go.clear()
     for _ in range(3):
         demo.tick()
@@ -59,7 +62,7 @@ def test_real_time_lateness_is_whole_steps_as_in_run(tmp_path, seconds, late):
             time.sleep(seconds)
             return "ANSWER: 0.5"
 
-    demo = Demo(provider=Slow(), log_path=tmp_path / "log.jsonl")
+    demo = Demo(detailed=True, provider=Slow(), log_path=tmp_path / "log.jsonl")
     demo.key(pygame.K_t)
     held = []
     for _ in range(late + 1):
@@ -69,7 +72,7 @@ def test_real_time_lateness_is_whole_steps_as_in_run(tmp_path, seconds, late):
 
 
 def test_dragonfly_matches_the_headless_run_and_is_scored(tmp_path):
-    demo = Demo(seed=1, provider=Fake(), log_path=tmp_path / "log.jsonl")
+    demo = Demo(detailed=True, seed=1, provider=Fake(), log_path=tmp_path / "log.jsonl")
     play(demo)
     captured, steps, _ = run_episode(DragonflyAgent(), 1, 1)
     arena = demo.panels[0].arena
@@ -78,7 +81,7 @@ def test_dragonfly_matches_the_headless_run_and_is_scored(tmp_path):
 
 
 def test_replay_is_marked(tmp_path):
-    demo = Demo(provider=Fake(), log_path=tmp_path / "log.jsonl")
+    demo = Demo(detailed=True, provider=Fake(), log_path=tmp_path / "log.jsonl")
     play(demo)
     assert not llm_panel(demo).replayed
     demo.key(pygame.K_l)
@@ -90,7 +93,7 @@ def test_replay_is_marked(tmp_path):
 
 
 def test_keys(tmp_path):
-    demo = Demo(provider=Fake(), log_path=tmp_path / "log.jsonl")
+    demo = Demo(detailed=True, provider=Fake(), log_path=tmp_path / "log.jsonl")
     demo.key(pygame.K_LEFTBRACKET)
     assert demo.seed == 199
     assert [p.kind for p in demo.panels] == ["dragonfly", "llm", "kalman"]
@@ -127,3 +130,73 @@ def test_report_is_read(tmp_path):
     (later / "REPORT.md").write_text("# DEVELOPMENT-SEED evaluation\n", encoding="utf-8")
     (folder / "REPORT.md").write_text("# TEST-SEED evaluation\n", encoding="utf-8")
     assert latest_report(tmp_path)["folder"] == folder.name
+
+
+def test_simple_screen_is_default_has_no_llm_and_keys_work():
+    demo = Demo()
+    assert [p.kind for p in demo.panels] == ["dragonfly", "kalman"]
+    assert not demo.loading and demo.provider is None
+    demo.key(pygame.K_LEFT)
+    assert demo.scenario == 5 and demo.panels[0].arena.seed == EXAMPLES[5]
+    demo.key(pygame.K_RIGHT)
+    assert demo.scenario == 1
+    demo.tick()
+    demo.key(pygame.K_SPACE)
+    demo.tick()
+    assert demo.panels[0].arena.t == 1
+    demo.key(pygame.K_r)
+    assert demo.panels[0].arena.t == 0
+    for key in (pygame.K_a, pygame.K_m, pygame.K_t):  # detailed-view keys do nothing here
+        demo.key(key)
+    assert (demo.ablation, demo.manual, demo.realtime) == (0, False, False)
+
+
+def test_d_switches_to_the_detailed_view_and_back(tmp_path):
+    demo = Demo(provider=Fake(), log_path=tmp_path / "log.jsonl")
+    demo.key(pygame.K_d)
+    assert [p.kind for p in demo.panels] == ["dragonfly", "llm", "kalman"]
+    demo.key(pygame.K_d)
+    assert [p.kind for p in demo.panels] == ["dragonfly", "kalman"]
+
+
+# (ours caught, Kalman caught): the most common pair over development seeds 0-199.
+COMMON = {1: (True, True), 2: (True, True), 3: (True, True), 4: (True, True), 5: (False, True)}
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_example_game_shows_the_common_result(scenario):
+    assert EXAMPLES[scenario] < 200  # development seeds only
+    got = tuple(run_episode(agent(), scenario, EXAMPLES[scenario])[0] for agent in (DragonflyAgent, KalmanAgent))
+    assert got == COMMON[scenario]
+
+
+def test_simple_screen_words_fit_and_do_not_overlap(monkeypatch):
+    pygame.font.init()
+    demo = Demo()
+    drawn, words, badge = [], demo.words, demo.badge
+
+    def record_words(*args, **kwargs):
+        drawn.append(words(*args, **kwargs))
+
+    def record_badge(screen, value, centre, colour, size=22):
+        badge(screen, value, centre, colour, size)
+        drawn.append(demo.font(size, True).render(value, True, colour).get_rect(center=centre).inflate(20, 8))
+
+    monkeypatch.setattr(demo, "words", record_words)
+    monkeypatch.setattr(demo, "badge", record_badge)
+    surface = pygame.Surface((screen_module.WIDTH, screen_module.HEIGHT))
+    for scenario in SCENARIOS:
+        demo.key(pygame.K_0 + scenario)
+        for _ in range(400):
+            demo.tick()
+        drawn.clear()
+        demo.draw(surface)
+        assert all(surface.get_rect().contains(rect) for rect in drawn)
+        assert all(a.collidelist(drawn[i + 1:]) == -1 for i, a in enumerate(drawn))
+
+
+def test_verdicts_are_plain_and_come_from_the_test_report():
+    report = Demo().test_report
+    assert report["folder"] == "20261230-154840" and report["test"]
+    assert [plain_verdict(report["verdicts"][s][1])[0] for s in SCENARIOS] == [
+        "Better", "Not clearly better", "Better", "Better", "Worse"]
