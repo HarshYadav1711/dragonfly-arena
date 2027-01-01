@@ -1,0 +1,16 @@
+{
+ "period_steps": 10,
+ "cpu_s": 1.03125,
+ "replay_wall_s": 1.0302305999994132,
+ "peak_rss": 43962368,
+ "rss_before_controller": 38305792,
+ "parameters": 12,
+ "parameter_bytes": 204,
+ "controller": "pn@2hz",
+ "spec": "baselines:PNAgent@10",
+ "system_cpu_percent_before": 7.1,
+ "seeds": [
+  0,
+  200
+ ]
+}

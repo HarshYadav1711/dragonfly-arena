@@ -1,0 +1,16 @@
+{
+ "period_steps": 10,
+ "cpu_s": 1.03125,
+ "replay_wall_s": 1.0412586999991618,
+ "peak_rss": 44253184,
+ "rss_before_controller": 38289408,
+ "parameters": 12,
+ "parameter_bytes": 207,
+ "controller": "kalman@2hz",
+ "spec": "baselines:KalmanAgent@10",
+ "system_cpu_percent_before": 27.6,
+ "seeds": [
+  0,
+  200
+ ]
+}

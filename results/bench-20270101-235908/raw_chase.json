@@ -1,0 +1,16 @@
+{
+ "period_steps": 1,
+ "cpu_s": 0.34375,
+ "replay_wall_s": 0.3316616000010981,
+ "peak_rss": 47411200,
+ "rss_before_controller": 38506496,
+ "parameters": 4,
+ "parameter_bytes": 67,
+ "controller": "chase",
+ "spec": "baselines:ChaseAgent",
+ "system_cpu_percent_before": 15.8,
+ "seeds": [
+  0,
+  200
+ ]
+}

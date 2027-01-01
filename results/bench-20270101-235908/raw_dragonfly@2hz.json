@@ -1,0 +1,16 @@
+{
+ "period_steps": 10,
+ "cpu_s": 1.640625,
+ "replay_wall_s": 1.6543966000008368,
+ "peak_rss": 44408832,
+ "rss_before_controller": 38420480,
+ "parameters": 18,
+ "parameter_bytes": 323,
+ "controller": "dragonfly@2hz",
+ "spec": "dragonfly:DragonflyAgent@10",
+ "system_cpu_percent_before": 29.8,
+ "seeds": [
+  0,
+  200
+ ]
+}

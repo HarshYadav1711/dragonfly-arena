@@ -1,0 +1,106 @@
+{
+ "period_steps": 10,
+ "cpu_s": 58.90625,
+ "peak_rss": 47214592,
+ "rss_before_controller": 38236160,
+ "parameters": 3212749888,
+ "parameter_bytes": 2019393189,
+ "llm": {
+  "provider": "ollama",
+  "model": "llama3.2:3b",
+  "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+  "options": {
+   "temperature": 0,
+   "seed": 0,
+   "num_predict": 200
+  },
+  "ollama_version": "0.40.26",
+  "details": {
+   "parent_model": "",
+   "format": "gguf",
+   "family": "llama",
+   "families": [
+    "llama"
+   ],
+   "parameter_size": "3.2B",
+   "quantization_level": "Q4_K_M"
+  },
+  "gate": {
+   "model": "llama3.2:3b",
+   "digest": "a80c4f17acd5",
+   "practice_correct": 20,
+   "of": 40,
+   "pass_mark": 32,
+   "note": "FAILED: 20/40 on the practice states (pass mark 32), turned left in 38; final states never run; recorded before this benchmark and not rerun on its Ollama version"
+  },
+  "loaded_bytes": 2933548644,
+  "loaded_vram_bytes": 2339289169,
+  "calls": 390,
+  "invalid": 0,
+  "timeouts": 0
+ },
+ "server": {
+  "processes_before": {
+   "7788": {
+    "name": "ollama.exe",
+    "cpu_s": 2.0,
+    "rss": 69652480,
+    "peak_rss": 81391616
+   },
+   "12572": {
+    "name": "conhost.exe",
+    "cpu_s": 0.03125,
+    "rss": 10207232,
+    "peak_rss": 10842112
+   },
+   "17792": {
+    "name": "llama-server.exe",
+    "cpu_s": 3.609375,
+    "rss": 1053810688,
+    "peak_rss": 1067483136
+   },
+   "19236": {
+    "name": "conhost.exe",
+    "cpu_s": 0.0,
+    "rss": 7897088,
+    "peak_rss": 7897088
+   }
+  },
+  "processes_after": {
+   "7788": {
+    "name": "ollama.exe",
+    "cpu_s": 10.609375,
+    "rss": 68272128,
+    "peak_rss": 81391616
+   },
+   "12572": {
+    "name": "conhost.exe",
+    "cpu_s": 0.03125,
+    "rss": 9637888,
+    "peak_rss": 10842112
+   },
+   "17792": {
+    "name": "llama-server.exe",
+    "cpu_s": 2538.390625,
+    "rss": 4810272768,
+    "peak_rss": 5819215872
+   },
+   "19236": {
+    "name": "conhost.exe",
+    "cpu_s": 0.0,
+    "rss": 7499776,
+    "peak_rss": 8019968
+   }
+  },
+  "same_processes": true,
+  "cpu_s": 2543.390625,
+  "peak_rss_sampled_sum": 5904457728
+ },
+ "controller": "llm",
+ "spec": "llm",
+ "system_cpu_percent_before": 1.2,
+ "seeds": [
+  0,
+  2
+ ]
+}
