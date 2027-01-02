@@ -1,0 +1,45 @@
+{
+ "created": "2027-01-02T04:14:15",
+ "commit": "9836286f2c257a79b6e4cbdec9c981ed04f6d4a8",
+ "dirty": true,
+ "cpu": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+ "logical_cpus": 8,
+ "ram_gib": 15.8,
+ "os": "Windows-11-10.0.26300-SP0",
+ "python": "3.13.3",
+ "numpy": "2.2.6",
+ "plugged_in": true,
+ "minutes": 5,
+ "seeds": [
+  20000,
+  20001,
+  20002,
+  20003,
+  20004,
+  20005,
+  20006,
+  20007,
+  20008,
+  20009
+ ],
+ "repeats": 3,
+ "scenarios": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "controllers": {
+  "dragonfly": "dragonfly:DragonflyAgent",
+  "kalman": "baselines:KalmanAgent",
+  "pn": "baselines:PNAgent",
+  "chase": "baselines:ChaseAgent",
+  "pursuit": "baselines:PursuitAgent",
+  "dragonfly@2hz": "dragonfly:DragonflyAgent@10",
+  "kalman@2hz": "baselines:KalmanAgent@10",
+  "pn@2hz": "baselines:PNAgent@10",
+  "chase@2hz": "baselines:ChaseAgent@10",
+  "pursuit@2hz": "baselines:PursuitAgent@10"
+ }
+}
