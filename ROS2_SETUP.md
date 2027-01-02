@@ -1,6 +1,6 @@
 # ROS 2 setup on this laptop
 
-Set up and checked on 2027-01-02. This is a setup check; the four comparison nodes are not built.
+Set up and checked on 2027-01-02. This file covers the setup check. The four comparison nodes are in `ros2_nodes.py`; `python ros2_overhead.py correctness` and `python ros2_overhead.py resources` run the comparison.
 
 ## Versions
 
